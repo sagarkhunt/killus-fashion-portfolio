@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Product, CartItem, Page } from '../types';
 
+const AMAZON_STORE_URL = 'https://www.amazon.in/stores/KillusFashion/page/64F63DC1-7F27-424F-9AC2-8C5EDF226B84';
+
 interface ShopContextType {
   currentPage: Page;
   setCurrentPage: (page: Page) => void;
@@ -23,6 +25,7 @@ interface ShopContextType {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   sendWhatsAppEnquiry: (product?: Product, customMessage?: string) => void;
+  openAmazonStore: (url?: string) => void;
 }
 
 const ShopContext = createContext<ShopContextType | undefined>(undefined);
@@ -106,30 +109,44 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return wishlist.some((p) => p.id === productId);
   };
 
+  const openAmazonStore = (url?: string) => {
+    window.open(url || AMAZON_STORE_URL, '_blank');
+  };
+
   const sendWhatsAppEnquiry = (product?: Product, customMessage?: string) => {
-    const phoneNumber = '919876543210'; // Professional placeholder WhatsApp number
+    const phoneNumber = '918000903192'; // Killu's Fashion Official WhatsApp
     let message = '';
 
     if (customMessage) {
       message = customMessage;
     } else if (product) {
-      message = `Hello KILLUS FASHION! I am interested in inquiring about "${product.name}" (Ref ID: ${product.id}). Price: ₹${product.price.toLocaleString('en-IN')}. Please share availability and purchase options.`;
+      // Build full image URL for WhatsApp image preview
+      const fullImageUrl = window.location.origin + product.image;
+      message = `🌟 *Killu's Fashion - Product Inquiry* 🛍️\n\n` +
+        `👗 *Product:* ${product.name}\n` +
+        `💰 *Price:* ₹${product.price.toLocaleString('en-IN')}${product.originalPrice ? ` (MRP: ₹${product.originalPrice.toLocaleString('en-IN')})` : ''}\n` +
+        `👶 *Age Group:* ${product.ageGroup}\n` +
+        `🎨 *Color:* ${product.color || 'As shown'}\n` +
+        `🧵 *Fabric:* ${product.fabric || 'Cotton Blend'}\n\n` +
+        `📸 *Product Photo:* ${fullImageUrl}\n` +
+        `🛒 *Amazon Store Link:* ${product.amazonUrl}\n\n` +
+        `💬 *Customer Message:* Hi Killu's Fashion, I would like to check availability and order this outfit for my child. Please assist! 🙏`;
     } else if (cart.length > 0) {
       const itemsList = cart
         .map(
           (item, idx) =>
-            `${idx + 1}. ${item.product.name} (Qty: ${item.quantity}) - ₹${(
+            `${idx + 1}. ${item.product.name} (Qty: ${item.quantity}, Age: ${item.product.ageGroup}) - ₹${(
               item.product.price * item.quantity
-            ).toLocaleString('en-IN')}`
+            ).toLocaleString('en-IN')}\n📸 Image: ${window.location.origin + item.product.image}`
         )
-        .join('%0A');
+        .join('\n\n');
       const grandTotal = cart.reduce(
         (sum, item) => sum + item.product.price * item.quantity,
         0
       );
-      message = `Hello KILLUS FASHION! I would like to place an order/enquiry for the following sarees:%0A%0A${itemsList}%0A%0ATotal Value: ₹${grandTotal.toLocaleString('en-IN')}`;
+      message = `🌟 *Killu's Fashion - Shopping Bag Inquiry* 🛍️\n\n${itemsList}\n\n💵 *Total Value:* ₹${grandTotal.toLocaleString('en-IN')}\n\n💬 Please help me confirm sizing and order these outfits. 🙏`;
     } else {
-      message = `Hello KILLUS FASHION! I would like to inquire about your premium saree collection.`;
+      message = `Hello Killu's Fashion! 👋 I'd like to know more about your kids' clothing collection. Can you please share details about available styles, sizes, and how to order? 🙏`;
     }
 
     const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
@@ -160,6 +177,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         searchQuery,
         setSearchQuery,
         sendWhatsAppEnquiry,
+        openAmazonStore,
       }}
     >
       {children}

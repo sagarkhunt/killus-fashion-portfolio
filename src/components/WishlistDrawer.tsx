@@ -10,6 +10,7 @@ export const WishlistDrawer: React.FC = () => {
     toggleWishlist,
     addToCart,
     setSelectedProduct,
+    setCurrentPage,
   } = useShop();
 
   if (!isWishlistOpen) return null;
@@ -26,8 +27,8 @@ export const WishlistDrawer: React.FC = () => {
           {/* Header */}
           <div className="p-6 bg-killus-black text-white flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Heart size={22} className="text-killus-red" fill="currentColor" />
-              <h2 className="font-serif text-xl font-semibold tracking-tight">Your Wishlist</h2>
+              <Heart size={22} className="text-killus-coral" fill="currentColor" />
+              <h2 className="font-display text-xl font-black tracking-tight">Your Wishlist ❤️</h2>
             </div>
             <button
               onClick={() => setIsWishlistOpen(false)}
@@ -42,21 +43,30 @@ export const WishlistDrawer: React.FC = () => {
             {wishlist.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-gray-500 py-12">
                 <Heart size={48} className="text-gray-300 mb-4" />
-                <p className="font-serif text-lg text-killus-black mb-2">Your Wishlist is Empty</p>
+                <p className="font-display text-lg font-black text-killus-black mb-2">Your Wishlist is Empty</p>
                 <p className="text-xs font-sans max-w-xs mb-6 text-gray-400">
-                  Save your favorite sarees to review or order later.
+                  Save your favorite kids' outfits to review or order later. 🌈
                 </p>
+                <button
+                  onClick={() => {
+                    setIsWishlistOpen(false);
+                    setCurrentPage('products');
+                  }}
+                  className="bg-killus-coral hover:bg-killus-coral-dark text-white text-xs uppercase tracking-ultra font-display font-bold py-3 px-6 rounded-full shadow-md transition-all"
+                >
+                  Explore Collection
+                </button>
               </div>
             ) : (
               wishlist.map((product) => (
                 <div
                   key={product.id}
-                  className="flex gap-4 p-3 border border-gray-100 rounded-sm bg-killus-ivory/50"
+                  className="flex gap-4 p-3 border border-gray-100 rounded-2xl bg-killus-ivory/50"
                 >
                   <img
                     src={product.image}
                     alt={product.name}
-                    className="w-20 h-24 object-cover rounded-xs border border-gray-200 cursor-pointer"
+                    className="w-20 h-24 object-cover rounded-xl border border-gray-200 cursor-pointer"
                     onClick={() => {
                       setSelectedProduct(product);
                       setIsWishlistOpen(false);
@@ -70,24 +80,24 @@ export const WishlistDrawer: React.FC = () => {
                             setSelectedProduct(product);
                             setIsWishlistOpen(false);
                           }}
-                          className="font-serif text-sm font-semibold text-killus-black line-clamp-1 hover:text-killus-red cursor-pointer"
+                          className="font-display text-sm font-bold text-killus-black line-clamp-1 hover:text-killus-coral cursor-pointer"
                         >
                           {product.name}
                         </h3>
                         <button
                           onClick={() => toggleWishlist(product)}
-                          className="text-gray-400 hover:text-killus-red transition-colors p-1"
+                          className="text-gray-400 hover:text-killus-coral transition-colors p-1"
                         >
                           <Trash2 size={16} />
                         </button>
                       </div>
                       <span className="text-[11px] font-sans text-gray-500 block">
-                        {product.sareeType}
+                        {product.productType} · {product.ageGroup}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between mt-2">
-                      <span className="font-sans text-sm font-bold text-killus-black">
+                      <span className="font-display text-sm font-black text-killus-black">
                         ₹{product.price.toLocaleString('en-IN')}
                       </span>
 
@@ -96,7 +106,7 @@ export const WishlistDrawer: React.FC = () => {
                           addToCart(product);
                           setIsWishlistOpen(false);
                         }}
-                        className="bg-killus-red hover:bg-killus-red-dark text-white text-[11px] font-sans uppercase font-bold py-1.5 px-3 rounded-xs flex items-center gap-1"
+                        className="bg-killus-coral hover:bg-killus-coral-dark text-white text-[11px] font-display uppercase font-bold py-1.5 px-3 rounded-full flex items-center gap-1 shadow-sm"
                       >
                         <ShoppingBag size={12} />
                         <span>Move to Bag</span>

@@ -8,7 +8,8 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    @apply font-serif tracking-tight;
+    font-family: 'Nunito', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -19,29 +20,169 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: #FFFDF9;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c5a059;
-  border-radius: 4px;
+  background: #FFB800;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #e60000;
+  background: #FFA000;
 }
 
-/* Hide scrollbar for clean category strip */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+/* Custom Animation Keyframes */
+@keyframes float {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
 }
 
-/* Infinite Marquee Animation for Luxury Category Strip */
-@keyframes infiniteMarquee {
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-15px); }
+}
+
+@keyframes bounceSlow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-bounce-slow {
+  animation: bounceSlow 2.5s ease-in-out infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}
+
+.animate-wiggle {
+  animation: wiggle 0.5s ease-in-out;
+}
+
+.animate-gradient {
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+}
+
+@layer components {
+  /* Amazon CTA button style matching logo gold/amber */
+  .btn-amazon {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background-color: #FF9900;
+    color: #ffffff;
+    font-weight: 700;
+    border-radius: 9999px;
+    padding: 0.625rem 1.25rem;
+    font-size: 0.875rem;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 6px 20px -4px rgba(255, 153, 0, 0.45);
+  }
+  .btn-amazon:hover {
+    background-color: #e68a00;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px -4px rgba(255, 153, 0, 0.55);
+  }
+
+  /* Product card hover */
+  .product-card {
+    background-color: #ffffff;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1px solid rgba(0, 0, 0, 0.04);
+  }
+  .product-card:hover {
+    box-shadow: 0 12px 40px rgba(255, 184, 0, 0.25);
+    transform: translateY(-4px);
+    border-color: rgba(255, 184, 0, 0.3);
+  }
+
+  /* Section heading underline matching Logo Gold */
+  .section-title-underline {
+    width: 4rem;
+    height: 0.25rem;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #FFB800, #FFA000);
+    margin: 0.75rem auto 0;
+  }
+
+  /* Badge styles */
+  .badge-new {
+    background-color: #FF9900;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+  }
+
+  .badge-sale {
+    background-color: #FFC107;
+    color: #1A1A2E;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+  }
+
+  .badge-bestseller {
+    background-color: #4CAF50;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+  }
+}
+
+/* Polka dot background pattern */
+.polka-bg {
+  background-image: radial-gradient(circle, rgba(255, 184, 0, 0.09) 2px, transparent 2px);
+  background-size: 30px 30px;
+}
+
+/* Star pattern background */
+.stars-bg {
+  background-image: radial-gradient(circle, rgba(255, 193, 7, 0.14) 1.5px, transparent 1.5px);
+  background-size: 25px 25px;
+}
+
+/* Continuous Marquee Slider Animation */
+@keyframes marquee {
   0% {
     transform: translateX(0%);
   }
@@ -53,40 +194,10 @@
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: infiniteMarquee 35s linear infinite;
+  animation: marquee 30s linear infinite !important;
 }
 
-/* Pause marquee animation when hovering over the marquee container */
-.group:hover .animate-marquee,
 .animate-marquee:hover {
-  animation-play-state: paused;
+  animation-play-state: running !important;
 }
 
-/* Subtle keyframe animations */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pulseGlow {
-  0%, 100% {
-    box-shadow: 0 0 15px rgba(230, 0, 0, 0.2);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(230, 0, 0, 0.4);
-  }
-}
-
-.animate-fade-in {
-  animation: fadeIn 0.8s ease-out forwards;
-}
-
-.animate-glow {
-  animation: pulseGlow 3s infinite ease-in-out;
-}

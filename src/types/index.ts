@@ -9,14 +9,17 @@ export interface Product {
   description: string;
   fabric: string;
   color: string;
+  ageGroup: string;
+  productType: string;
   occasion: string;
-  sareeType: string;
   inStock: boolean;
   isNew?: boolean;
   isFeatured?: boolean;
-  isBridal?: boolean;
+  isBestSeller?: boolean;
   rating?: number;
   reviewsCount?: number;
+  amazonUrl?: string;
+  sizes?: string[];
 }
 
 export interface Category {
@@ -24,6 +27,7 @@ export interface Category {
   name: string;
   image: string;
   itemCount: number;
+  amazonUrl?: string;
 }
 
 export interface Collection {
@@ -37,7 +41,7 @@ export interface Collection {
 export interface CartItem {
   product: Product;
   quantity: number;
-  selectedBlouseOption?: string;
+  selectedSize?: string;
 }
 
 export interface FilterState {

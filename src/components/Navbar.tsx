@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useShop } from '../context/ShopContext';
 import { Page } from '../types';
 import { ShoppingBag, Heart, Menu, X, Search, ChevronRight } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 export const Navbar: React.FC = () => {
   const {
@@ -67,12 +68,7 @@ export const Navbar: React.FC = () => {
             : 'bg-killus-black text-white py-4 shadow-md'
         }`}
       >
-        {/* Top Announcement Bar */}
-        <div className="bg-killus-red text-white text-[11px] font-sans font-medium uppercase tracking-ultra text-center py-1.5 px-4 hidden sm:block">
-          Worldwide Express Shipping &bull; Complimentary Saree Fall & Edging Included
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-1 sm:mt-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between">
             {/* Mobile menu button */}
             <div className="flex items-center lg:hidden">
@@ -86,14 +82,8 @@ export const Navbar: React.FC = () => {
             </div>
 
             {/* BRAND LOGO */}
-            <div className="flex items-center cursor-pointer" onClick={() => handleNavClick('home')}>
-              <div className="relative group flex items-center gap-2">
-                <img
-                  src="/assets/brand/killus-logo-banner.jpg"
-                  alt="KILLUS FASHION"
-                  className="h-10 sm:h-12 w-auto object-contain bg-white/95 p-1 rounded-sm shadow-sm transition-transform duration-300 group-hover:scale-105"
-                />
-              </div>
+            <div onClick={() => handleNavClick('home')}>
+              <BrandLogo />
             </div>
 
             {/* DESKTOP NAVIGATION LINKS */}
@@ -104,13 +94,13 @@ export const Navbar: React.FC = () => {
                   <button
                     key={link.page}
                     onClick={() => handleNavClick(link.page)}
-                    className={`relative text-xs uppercase tracking-ultra font-sans font-semibold transition-colors duration-200 py-1 ${
-                      isActive ? 'text-killus-red font-bold' : 'text-white/90 hover:text-white'
+                    className={`relative text-xs uppercase tracking-ultra font-display font-bold transition-colors duration-200 py-1 ${
+                      isActive ? 'text-killus-coral font-bold' : 'text-white/90 hover:text-white'
                     }`}
                   >
                     {link.label}
                     {isActive && (
-                      <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-killus-red rounded-full animate-fade-in" />
+                      <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-killus-coral rounded-full animate-fade-in" />
                     )}
                   </button>
                 );
@@ -123,7 +113,7 @@ export const Navbar: React.FC = () => {
               <button
                 onClick={() => setSearchBarOpen(!searchBarOpen)}
                 className="p-2 text-white/80 hover:text-white transition-colors"
-                title="Search Sarees"
+                title="Search Kids Clothing"
               >
                 <Search size={20} />
               </button>
@@ -136,7 +126,7 @@ export const Navbar: React.FC = () => {
               >
                 <Heart size={21} />
                 {totalWishlistCount > 0 && (
-                  <span className="absolute top-1 right-1 bg-killus-red text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-fade-in">
+                  <span className="absolute top-1 right-1 bg-killus-coral text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-fade-in">
                     {totalWishlistCount}
                   </span>
                 )}
@@ -150,7 +140,7 @@ export const Navbar: React.FC = () => {
               >
                 <ShoppingBag size={21} />
                 {totalCartCount > 0 && (
-                  <span className="absolute top-1 right-1 bg-killus-red text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-fade-in">
+                  <span className="absolute top-1 right-1 bg-killus-coral text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-fade-in">
                     {totalCartCount}
                   </span>
                 )}
@@ -159,9 +149,9 @@ export const Navbar: React.FC = () => {
               {/* Shop Now Primary CTA */}
               <button
                 onClick={() => handleNavClick('products')}
-                className="hidden sm:inline-flex items-center justify-center bg-killus-red hover:bg-killus-red-dark text-white text-xs uppercase tracking-ultra font-semibold px-5 py-2.5 rounded-sm transition-all duration-300 transform hover:-translate-y-0.5 shadow-dark-glow"
+                className="hidden sm:inline-flex items-center justify-center bg-killus-coral hover:bg-killus-coral-dark text-white text-xs uppercase tracking-ultra font-display font-bold px-5 py-2.5 rounded-full transition-all duration-300 hover:-translate-y-0.5 shadow-kids"
               >
-                Explore Collection
+                🛍️ Shop Now
               </button>
             </div>
           </div>
@@ -174,8 +164,8 @@ export const Navbar: React.FC = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search silk sarees, Banarasi, Organza, Kanjivaram..."
-                  className="w-full bg-white/10 border border-white/20 text-white placeholder-white/50 text-sm rounded-sm py-2 px-4 focus:outline-none focus:border-killus-red transition-colors"
+                  placeholder="Search kids clothing, co-ord sets, party dresses..."
+                  className="w-full bg-white/10 border border-white/20 text-white placeholder-white/50 text-sm rounded-full py-2.5 px-5 focus:outline-none focus:border-killus-coral transition-colors"
                   autoFocus
                 />
                 <button
@@ -203,11 +193,9 @@ export const Navbar: React.FC = () => {
           <div className="fixed inset-y-0 left-0 max-w-xs w-full bg-killus-black text-white shadow-2xl z-50 flex flex-col justify-between p-6 border-r border-white/10">
             <div>
               <div className="flex items-center justify-between pb-6 border-b border-white/10">
-                <img
-                  src="/assets/brand/killus-logo-banner.jpg"
-                  alt="KILLUS FASHION"
-                  className="h-10 w-auto bg-white p-1 rounded-sm"
-                />
+                <div onClick={() => handleNavClick('home')}>
+                  <BrandLogo />
+                </div>
                 <button
                   onClick={() => setMobileMenuOpen(false)}
                   className="text-white/70 hover:text-white p-1"
@@ -224,12 +212,12 @@ export const Navbar: React.FC = () => {
                     <button
                       key={link.page}
                       onClick={() => handleNavClick(link.page)}
-                      className={`flex items-center justify-between text-left text-sm uppercase tracking-ultra font-semibold py-2 border-b border-white/5 ${
-                        isActive ? 'text-killus-red font-bold pl-2 border-killus-red/40' : 'text-white/80 hover:text-white'
+                      className={`flex items-center justify-between text-left text-sm uppercase tracking-ultra font-display font-bold py-2 border-b border-white/5 ${
+                        isActive ? 'text-killus-coral font-bold pl-2 border-killus-coral/40' : 'text-white/80 hover:text-white'
                       }`}
                     >
                       <span>{link.label}</span>
-                      <ChevronRight size={16} className={isActive ? 'text-killus-red' : 'text-white/30'} />
+                      <ChevronRight size={16} className={isActive ? 'text-killus-coral' : 'text-white/30'} />
                     </button>
                   );
                 })}
@@ -240,14 +228,14 @@ export const Navbar: React.FC = () => {
             <div className="space-y-4 pt-6 border-t border-white/10">
               <button
                 onClick={() => handleNavClick('products')}
-                className="w-full bg-killus-red hover:bg-killus-red-dark text-white text-xs uppercase tracking-ultra font-bold py-3 rounded-sm text-center shadow-lg"
+                className="w-full bg-killus-coral hover:bg-killus-coral-dark text-white text-xs uppercase tracking-ultra font-display font-bold py-3 rounded-full text-center shadow-lg"
               >
-                Explore Collection
+                🛍️ Shop Kids Collection
               </button>
 
               <div className="text-center text-xs text-white/50 space-y-1">
-                <p>KILLUS FASHION &bull; Premium Sarees</p>
-                <p>Care Team: +91 98765 43210</p>
+                <p>Killu's Fashion • Kids Clothing</p>
+                <p>WhatsApp: +91 80009 03192</p>
               </div>
             </div>
           </div>

@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { useShop } from '../context/ShopContext';
-import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle2 } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle2, ExternalLink } from 'lucide-react';
+
+const AMAZON_STORE_URL = 'https://www.amazon.in/stores/KillusFashion/page/64F63DC1-7F27-424F-9AC2-8C5EDF226B84?lp_asin=B0G825FPHH&ref_=ast_bln';
+const BRAND_WHATSAPP_NUMBER = '918000903192';
 
 export const ContactPage: React.FC = () => {
   const { sendWhatsAppEnquiry } = useShop();
@@ -9,7 +12,7 @@ export const ContactPage: React.FC = () => {
     fullName: '',
     email: '',
     phone: '',
-    subject: 'Saree Order Enquiry',
+    subject: 'Kids Outfit Sizing & Availability',
     message: '',
   });
 
@@ -17,133 +20,184 @@ export const ContactPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (formData.fullName && formData.email && formData.message) {
+    if (formData.fullName && formData.phone && formData.message) {
+      // Construct detailed WhatsApp message containing the customer's phone number & full query
+      const inquiryText = `🌟 *New Customer Inquiry - Killu's Fashion Kids*\n\n` +
+        `👤 *Customer Name:* ${formData.fullName}\n` +
+        `📱 *Mobile / Phone Number:* ${formData.phone}\n` +
+        `✉️ *Email Address:* ${formData.email || 'Not provided'}\n` +
+        `📌 *Subject:* ${formData.subject}\n\n` +
+        `💬 *Message / Query:*\n${formData.message}\n\n` +
+        `🛒 _Sent from Killu's Fashion Online Portfolio_`;
+
+      const whatsappUrl = `https://wa.me/${BRAND_WHATSAPP_NUMBER}?text=${encodeURIComponent(inquiryText)}`;
+      
+      // Open WhatsApp directly
+      window.open(whatsappUrl, '_blank');
       setIsSubmitted(true);
     }
   };
 
+  const getWhatsAppDirectUrl = () => {
+    const inquiryText = `🌟 *New Customer Inquiry - Killu's Fashion Kids*\n\n` +
+      `👤 *Customer Name:* ${formData.fullName}\n` +
+      `📱 *Mobile / Phone Number:* ${formData.phone}\n` +
+      `✉️ *Email Address:* ${formData.email || 'Not provided'}\n` +
+      `📌 *Subject:* ${formData.subject}\n\n` +
+      `💬 *Message / Query:*\n${formData.message}\n\n` +
+      `🛒 _Sent from Killu's Fashion Online Portfolio_`;
+    return `https://wa.me/${BRAND_WHATSAPP_NUMBER}?text=${encodeURIComponent(inquiryText)}`;
+  };
+
   return (
-    <div className="min-h-screen pt-28 pb-24 bg-killus-ivory">
+    <div className="min-h-screen pt-24 sm:pt-28 pb-24 bg-killus-ivory">
       {/* Header Banner */}
-      <div className="bg-killus-black text-white py-16 mb-16 relative overflow-hidden">
+      <div className="bg-gradient-to-r from-[#120E24] via-[#21143D] to-[#120E24] text-white py-14 sm:py-16 mb-12 relative overflow-hidden shadow-xl border-b border-amber-500/20">
+        <div className="absolute -top-10 right-1/4 w-96 h-96 bg-[#FF9900]/15 rounded-full blur-3xl pointer-events-none animate-float" />
+        <div className="absolute -bottom-10 left-1/4 w-80 h-80 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute inset-0 stars-bg opacity-30 pointer-events-none" />
+        
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <span className="text-killus-gold text-xs font-sans font-bold uppercase tracking-ultra block mb-2">
-            STYLING CONSULTATION &amp; INQUIRIES
+          <span className="inline-block bg-[#FF9900]/20 border border-[#FF9900]/40 text-[#FFB800] text-xs font-display font-black uppercase tracking-ultra px-4 py-1.5 rounded-full mb-3 shadow-xs">
+            ✨ WE'RE HERE TO HELP
           </span>
-          <h1 className="text-4xl sm:text-5xl font-serif font-light mb-4">
-            Get In Touch With KILLUS FASHION
+          <h1 className="text-3xl sm:text-5xl font-display font-black mb-3 text-white">
+            Contact Killu's Fashion 💬
           </h1>
-          <div className="w-16 h-0.5 bg-killus-red mx-auto mb-4" />
-          <p className="text-white/80 font-sans text-sm sm:text-base max-w-xl mx-auto">
-            We'd love to hear from you. Whether you need styling advice, order tracking, or custom saree consultation, our boutique team is here to assist you.
+          <div className="w-16 h-1 bg-[#FF9900] rounded-full mx-auto mb-4" />
+          <p className="text-white/85 font-sans text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+            Have a question about size charts, new arrivals, or ordering for your little ones? Send your inquiry directly to our WhatsApp support team!
           </p>
         </div>
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 sm:gap-10">
+          
           {/* Left Column: Contact Cards */}
-          <div className="space-y-6 lg:col-span-1">
-            <div className="bg-white p-6 rounded-sm shadow-sm border border-gray-200 flex items-start gap-4">
-              <div className="p-3 bg-killus-ivory text-killus-red rounded-xs">
+          <div className="space-y-5 lg:col-span-1">
+            <div className="bg-white p-6 rounded-3xl shadow-kids-card border border-gray-100 flex items-start gap-4">
+              <div className="p-3 bg-amber-100 text-[#FF9900] rounded-2xl flex-shrink-0">
                 <Phone size={22} />
               </div>
               <div>
-                <h3 className="font-serif text-base font-semibold text-killus-black mb-1">
-                  Phone &amp; Care
+                <h3 className="font-display text-base font-black text-gray-900 mb-1">
+                  Phone &amp; WhatsApp
                 </h3>
-                <p className="text-xs font-sans text-gray-600 mb-1">+91 98765 43210</p>
-                <p className="text-xs font-sans text-gray-400">Mon &ndash; Sat: 10:00 AM &ndash; 7:00 PM IST</p>
+                <a href="tel:+918000903192" className="text-sm font-sans text-gray-800 hover:text-[#FF9900] font-black block mb-1">
+                  +91 80009 03192
+                </a>
+                <p className="text-xs font-sans text-gray-500">Mon – Sat: 10:00 AM – 7:00 PM IST</p>
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-sm shadow-sm border border-gray-200 flex items-start gap-4">
-              <div className="p-3 bg-killus-ivory text-killus-red rounded-xs">
+            <div className="bg-white p-6 rounded-3xl shadow-kids-card border border-gray-100 flex items-start gap-4">
+              <div className="p-3 bg-sky-100 text-sky-600 rounded-2xl flex-shrink-0">
                 <Mail size={22} />
               </div>
               <div>
-                <h3 className="font-serif text-base font-semibold text-killus-black mb-1">
+                <h3 className="font-display text-base font-black text-gray-900 mb-1">
                   Email Assistance
                 </h3>
-                <p className="text-xs font-sans text-gray-600 mb-1">care@killusfashion.com</p>
-                <p className="text-xs font-sans text-gray-400">Response within 24 hours guaranteed</p>
+                <a href="mailto:help.killufashion@gmail.com" className="text-sm font-sans text-gray-800 hover:text-[#FF9900] font-bold block mb-1">
+                  help.killufashion@gmail.com
+                </a>
+                <p className="text-xs font-sans text-gray-500">We reply within 24 hours</p>
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-sm shadow-sm border border-gray-200 flex items-start gap-4">
-              <div className="p-3 bg-killus-ivory text-killus-red rounded-xs">
+            <div className="bg-white p-6 rounded-3xl shadow-kids-card border border-gray-100 flex items-start gap-4">
+              <div className="p-3 bg-emerald-100 text-emerald-600 rounded-2xl flex-shrink-0">
                 <MapPin size={22} />
               </div>
               <div>
-                <h3 className="font-serif text-base font-semibold text-killus-black mb-1">
-                  Flagship Studio
+                <h3 className="font-display text-base font-black text-gray-900 mb-1">
+                  Headquarters &amp; Studio
                 </h3>
-                <p className="text-xs font-sans text-gray-600 mb-1">
-                  KILLUS FASHION Atelier, Textile Avenue, Heritage City, India
+                <p className="text-xs font-sans text-gray-600 mb-1 leading-relaxed">
+                  G-8, Times Trade Center, Opp Polaris Shopping Centre, Puna Canal Road, Surat, Gujarat 395010, India
                 </p>
-                <p className="text-xs font-sans text-gray-400">By Appointment &amp; Walk-in</p>
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-sm shadow-sm border border-gray-200 flex items-start gap-4">
-              <div className="p-3 bg-killus-ivory text-killus-red rounded-xs">
+            <div className="bg-white p-6 rounded-3xl shadow-kids-card border border-gray-100 flex items-start gap-4">
+              <div className="p-3 bg-amber-100 text-amber-600 rounded-2xl flex-shrink-0">
                 <Clock size={22} />
               </div>
               <div>
-                <h3 className="font-serif text-base font-semibold text-killus-black mb-1">
+                <h3 className="font-display text-base font-black text-gray-900 mb-1">
                   Business Hours
                 </h3>
-                <p className="text-xs font-sans text-gray-600 mb-1">Monday &ndash; Saturday: 10 AM &ndash; 8 PM IST</p>
-                <p className="text-xs font-sans text-gray-400">Sunday: Closed (Online WhatsApp open)</p>
+                <p className="text-xs font-sans text-gray-600 mb-1">Monday – Saturday: 10 AM – 8 PM IST</p>
+                <p className="text-xs font-sans text-gray-500">Sunday: Closed (WhatsApp open 24/7)</p>
               </div>
             </div>
 
             {/* Direct WhatsApp CTA Card */}
-            <div className="bg-gradient-to-br from-emerald-700 to-emerald-900 text-white p-6 rounded-sm shadow-xl space-y-4">
+            <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 text-white p-7 rounded-3xl shadow-xl space-y-4">
               <div className="flex items-center gap-3">
                 <MessageCircle size={28} />
-                <h3 className="font-serif text-lg font-semibold">Instant WhatsApp Consultation</h3>
+                <h3 className="font-display text-lg font-black">Instant WhatsApp Support</h3>
               </div>
-              <p className="text-xs font-sans text-white/80 leading-relaxed">
-                Connect directly with our senior saree stylist on WhatsApp for real-time fabric videos and instant order queries.
+              <p className="text-xs font-sans text-white/85 leading-relaxed font-medium">
+                Need quick advice on sizing, age fit, or live product photos? Chat directly with us on WhatsApp mobile.
               </p>
               <button
                 onClick={() => sendWhatsAppEnquiry()}
-                className="w-full bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-sans font-bold uppercase tracking-ultra py-3 rounded-xs flex items-center justify-center gap-2 transition-colors shadow-md"
+                className="w-full bg-white hover:bg-emerald-50 text-emerald-800 text-xs font-display font-black uppercase tracking-ultra py-3.5 rounded-full flex items-center justify-center gap-2 transition-colors shadow-md"
               >
-                <span>Chat With Us on WhatsApp</span>
+                <span>Chat on WhatsApp (+91 80009 03192)</span>
               </button>
             </div>
           </div>
 
-          {/* Right Column: Contact Form */}
-          <div className="lg:col-span-2 bg-white p-8 sm:p-10 rounded-sm shadow-luxury border border-gray-200">
-            <h2 className="text-2xl sm:text-3xl font-serif text-killus-black font-semibold mb-2">
-              Send Us a Message
-            </h2>
-            <p className="text-xs font-sans text-gray-500 mb-8">
-              Fill in your details below and our concierge team will reach out promptly.
+          {/* Right Column: Contact Form with Mobile WhatsApp Logic */}
+          <div className="lg:col-span-2 bg-white p-7 sm:p-10 rounded-3xl shadow-kids-card border border-gray-100">
+            <div className="flex items-center gap-3 mb-2">
+              <h2 className="text-2xl sm:text-3xl font-display font-black text-gray-900">
+                Send Us a Message
+              </h2>
+              <div className="p-1.5 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center shadow-xs">
+                <MessageCircle size={24} className="fill-emerald-600/20" />
+              </div>
+            </div>
+            <p className="text-xs font-sans text-gray-600 mb-8 font-medium">
+              Fill in your details and mobile number below — your inquiry will be instantly forwarded directly to our support WhatsApp.
             </p>
 
             {isSubmitted ? (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-8 rounded-sm text-center space-y-4 animate-fade-in">
-                <CheckCircle2 size={48} className="text-emerald-600 mx-auto" />
-                <h3 className="font-serif text-2xl font-semibold">Thank You!</h3>
-                <p className="text-xs font-sans max-w-md mx-auto">
-                  Your message has been received by KILLUS FASHION. A styling representative will contact you at <strong>{formData.email}</strong> shortly.
+              <div className="bg-emerald-50 border-2 border-emerald-300 text-emerald-900 p-8 rounded-3xl text-center space-y-4 animate-fade-in">
+                <CheckCircle2 size={52} className="text-emerald-600 mx-auto" />
+                <h3 className="font-display text-2xl font-black text-emerald-900">Inquiry Sent Successfully! 🎉</h3>
+                <p className="text-xs sm:text-sm font-sans max-w-md mx-auto text-emerald-800 font-medium leading-relaxed">
+                  Thank you <strong>{formData.fullName}</strong>! Your inquiry with mobile number <strong>{formData.phone}</strong> has been forwarded to our WhatsApp support (+91 80009 03192).
                 </p>
-                <button
-                  onClick={() => setIsSubmitted(false)}
-                  className="bg-killus-black text-white text-xs font-sans font-bold uppercase tracking-wider py-2.5 px-6 rounded-xs mt-4"
-                >
-                  Send Another Message
-                </button>
+                <div className="pt-2 flex flex-wrap justify-center gap-3">
+                  <a
+                    href={getWhatsAppDirectUrl()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-display font-black uppercase tracking-wider py-3 px-6 rounded-full shadow-md transition-all"
+                  >
+                    <MessageCircle size={16} />
+                    <span>Open WhatsApp Chat Again</span>
+                  </a>
+                  <button
+                    onClick={() => {
+                      setIsSubmitted(false);
+                      setFormData({ fullName: '', email: '', phone: '', subject: 'Kids Outfit Sizing & Availability', message: '' });
+                    }}
+                    className="bg-gray-900 hover:bg-gray-800 text-white text-xs font-display font-black uppercase tracking-wider py-3 px-6 rounded-full transition-all"
+                  >
+                    Send Another Message
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-xs font-sans font-bold uppercase text-gray-700 mb-2">
+                    <label className="block text-xs font-display font-black uppercase tracking-wider text-gray-800 mb-2">
                       Full Name *
                     </label>
                     <input
@@ -151,81 +205,95 @@ export const ContactPage: React.FC = () => {
                       required
                       value={formData.fullName}
                       onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                      placeholder="e.g. Ananya Sharma"
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xs text-xs font-sans text-killus-black focus:outline-none focus:border-killus-red"
+                      placeholder="e.g. Sagar Khunt"
+                      className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-sans font-bold text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-sans font-bold uppercase text-gray-700 mb-2">
-                      Email Address *
+                    <label className="block text-xs font-display font-black uppercase tracking-wider text-gray-800 mb-2">
+                      Email Address (Optional)
                     </label>
                     <input
                       type="email"
-                      required
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="e.g. ananya@example.com"
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xs text-xs font-sans text-killus-black focus:outline-none focus:border-killus-red"
+                      placeholder="e.g. sagarkhunt4521@gmail.com"
+                      className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-sans font-bold text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-xs font-sans font-bold uppercase text-gray-700 mb-2">
-                      Phone Number (Optional)
+                    <label className="block text-xs font-display font-black uppercase tracking-wider text-gray-800 mb-2">
+                      Mobile / Phone Number * <span className="text-[#FF9900] text-[10px]">(WhatsApp)</span>
                     </label>
                     <input
                       type="tel"
+                      required
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="+91 98765 43210"
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xs text-xs font-sans text-killus-black focus:outline-none focus:border-killus-red"
+                      placeholder="e.g. +91 97255 16774"
+                      className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-sans font-black text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-sans font-bold uppercase text-gray-700 mb-2">
+                    <label className="block text-xs font-display font-black uppercase tracking-wider text-gray-800 mb-2">
                       Subject
                     </label>
                     <select
                       value={formData.subject}
                       onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xs text-xs font-sans text-killus-black focus:outline-none focus:border-killus-red font-semibold"
+                      className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-display font-bold text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors"
                     >
-                      <option value="Saree Order Enquiry">Saree Order Enquiry</option>
-                      <option value="Bridal Trousseau Consultation">Bridal Trousseau Consultation</option>
-                      <option value="Custom Blouse & Draping">Custom Blouse &amp; Draping</option>
-                      <option value="Bulk / Wholesale Request">Bulk / Wholesale Request</option>
+                      <option value="Kids Outfit Sizing & Availability">Kids Outfit Sizing &amp; Availability</option>
+                      <option value="Amazon Order Query">Amazon Order Query</option>
+                      <option value="Party Dress & Special Event Wear">Party Dress &amp; Special Event Wear</option>
+                      <option value="Bulk / Return Gift Inquiries">Bulk / Return Gift Inquiries</option>
                       <option value="Other Query">Other Query</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-sans font-bold uppercase text-gray-700 mb-2">
-                    Your Message *
+                  <label className="block text-xs font-display font-black uppercase tracking-wider text-gray-800 mb-2">
+                    Your Message / Inquiry *
                   </label>
                   <textarea
-                    rows={5}
+                    rows={4}
                     required
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    placeholder="Tell us about the saree style, fabric preference, or occasion you are shopping for..."
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xs text-xs font-sans text-killus-black focus:outline-none focus:border-killus-red resize-none"
+                    placeholder="Describe what you are looking for (e.g. sizing for age, color choice, or Amazon order question)..."
+                    className="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-sans font-bold text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full bg-killus-red hover:bg-killus-red-dark text-white font-sans text-xs uppercase tracking-ultra font-bold py-4 rounded-xs flex items-center justify-center gap-2 shadow-dark-glow transition-all"
+                  className="w-full bg-[#FF9900] hover:bg-[#e68a00] text-white font-display text-xs uppercase tracking-ultra font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-amazon transition-all hover:-translate-y-0.5"
                 >
                   <Send size={16} />
-                  <span>Send Message</span>
+                  <span>Send Inquiry with Mobile Number</span>
                 </button>
               </form>
             )}
+
+            {/* Quick Amazon CTA bottom */}
+            <div className="mt-8 pt-6 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <span className="text-xs font-sans text-gray-600 font-medium">Prefer shopping directly on Amazon?</span>
+              <a
+                href={AMAZON_STORE_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 bg-[#FF9900] hover:bg-[#e68a00] text-white font-display font-black text-xs px-5 py-2.5 rounded-full shadow-amazon transition-all"
+              >
+                <ExternalLink size={14} />
+                Visit Amazon Store
+              </a>
+            </div>
           </div>
         </div>
       </div>
