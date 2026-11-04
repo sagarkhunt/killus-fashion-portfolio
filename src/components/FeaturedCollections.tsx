@@ -1,12 +1,10 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { collections } from '../data/collections';
-import { ArrowRight, ExternalLink } from 'lucide-react';
-
-const AMAZON_STORE_URL = 'https://www.amazon.in/stores/KillusFashion/page/64F63DC1-7F27-424F-9AC2-8C5EDF226B84?lp_asin=B0G825FPHH&ref_=ast_bln';
+import { ArrowRight } from 'lucide-react';
 
 const collectionColors = [
-  { badge: 'bg-[#FF9900] text-white', line: 'bg-[#FF9900]', hover: 'group-hover:text-[#FF9900]' },
+  { badge: 'bg-[#E11D48] text-white', line: 'bg-[#E11D48]', hover: 'group-hover:text-[#E11D48]' },
   { badge: 'bg-sky-500 text-white', line: 'bg-sky-500', hover: 'group-hover:text-sky-600' },
   { badge: 'bg-emerald-600 text-white', line: 'bg-emerald-600', hover: 'group-hover:text-emerald-700' },
   { badge: 'bg-amber-500 text-white', line: 'bg-amber-500', hover: 'group-hover:text-amber-600' },
@@ -18,11 +16,9 @@ export const FeaturedCollections: React.FC = () => {
   const { setCurrentPage, setFilterCategory } = useShop();
 
   const handleCollectionSelect = (id: string) => {
-    if (id.includes('girls-coord')) setFilterCategory('girls-coord');
-    else if (id.includes('boys')) setFilterCategory('boys-coord');
-    else if (id.includes('party')) setFilterCategory('party-dress');
-    else if (id.includes('lavender')) setFilterCategory('girls-coord');
-    else if (id.includes('toddler')) setFilterCategory('baby-wear');
+    if (id.includes('boys')) setFilterCategory('boys-clothing');
+    else if (id.includes('dress') || id.includes('frock')) setFilterCategory('girls-dresses');
+    else if (id.includes('girls')) setFilterCategory('girls-coord');
     else setFilterCategory('all');
 
     setCurrentPage('products');
@@ -42,9 +38,9 @@ export const FeaturedCollections: React.FC = () => {
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-display font-black text-gray-900 mb-3">
             Something for Every Little One 👗
           </h2>
-          <div className="w-16 h-1 bg-[#FF9900] rounded-full mx-auto mb-4" />
+          <div className="w-16 h-1 bg-[#E11D48] rounded-full mx-auto mb-4" />
           <p className="text-gray-700 font-sans text-sm sm:text-base leading-relaxed font-medium">
-            From everyday casual wear to party-perfect outfits — explore our curated kids' fashion collections available on Amazon India.
+            From trendy ribbed co-ords to party-perfect dresses — explore our curated premium kids' fashion collections.
           </p>
         </div>
 
@@ -58,14 +54,19 @@ export const FeaturedCollections: React.FC = () => {
                 onClick={() => handleCollectionSelect(col.id)}
                 className="group relative bg-white rounded-3xl overflow-hidden shadow-kids-card hover:shadow-kids-card-hover border border-gray-100 transition-all duration-400 flex flex-col cursor-pointer hover:-translate-y-2"
               >
-                {/* Image Container with Proper Full-Bleed Box Fit */}
-                <div className="relative h-72 sm:h-80 w-full overflow-hidden bg-gray-50 flex items-center justify-center">
+                {/* Full-bleed crisp product preview without dark overlay */}
+                <div className="relative h-72 sm:h-80 w-full overflow-hidden bg-amber-50/20 flex items-center justify-center p-3">
                   <img
                     src={col.image}
                     alt={col.name}
-                    className="w-full h-full object-cover object-top transform group-hover:scale-105 transition-transform duration-700 ease-out"
+                    loading="lazy"
+                    onError={(e) => {
+                      // Fallback to guaranteed valid Lotus iMall product image
+                      (e.currentTarget as HTMLImageElement).src =
+                        'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095845_5eca38d0.png';
+                    }}
+                    className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-500 ease-out"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
 
                   {/* Badge Top Left */}
                   <div className="absolute top-4 left-4 z-10">
@@ -93,16 +94,6 @@ export const FeaturedCollections: React.FC = () => {
                       <span>Explore Styles</span>
                       <ArrowRight size={14} className="transform group-hover:translate-x-1.5 transition-transform duration-300" />
                     </div>
-                    <a
-                      href={AMAZON_STORE_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 bg-[#FF9900]/10 hover:bg-[#FF9900]/20 text-[#e68a00] text-xs font-display font-bold px-3 py-1 rounded-full transition-colors"
-                    >
-                      <ExternalLink size={12} />
-                      <span>Amazon</span>
-                    </a>
                   </div>
                 </div>
               </div>

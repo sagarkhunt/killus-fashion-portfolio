@@ -1,48 +1,38 @@
 import { Category } from '../types';
 
-const AMAZON_STORE_URL = 'https://www.amazon.in/stores/KillusFashion/page/64F63DC1-7F27-424F-9AC2-8C5EDF226B84?lp_asin=B0G825FPHH&ref_=ast_bln';
+export const LOTUS_BRAND_URL = 'https://lotusimall.com/Brands/killus-fashion';
 
 export const categories: Category[] = [
   {
+    id: 'boys-clothing',
+    name: "Boys' Sets & Co-Ords",
+    image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095845_5eca38d0.png',
+    itemCount: 50,
+    lotusUrl: `${LOTUS_BRAND_URL}?catid=boys-clothing`,
+    amazonUrl: LOTUS_BRAND_URL,
+  },
+  {
     id: 'girls-coord',
-    name: "Girls' Co-ord Sets",
-    image: '/assets/kids/amazon_prod_4.png',
-    itemCount: 14,
-    amazonUrl: AMAZON_STORE_URL,
-  },
-  {
-    id: 'party-dress',
-    name: 'Blazer & Party Sets',
-    image: '/assets/kids/amazon_prod_5.png',
+    name: "Girls' Co-Ord Sets",
+    image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260728054123_618e1293.png',
     itemCount: 6,
-    amazonUrl: AMAZON_STORE_URL,
+    lotusUrl: `${LOTUS_BRAND_URL}?catid=girls-clothing`,
+    amazonUrl: LOTUS_BRAND_URL,
   },
   {
-    id: 'boys-coord',
-    name: "Boys' Sets & Outfits",
-    image: '/assets/kids/amazon_prod_1.png',
-    itemCount: 4,
-    amazonUrl: AMAZON_STORE_URL,
+    id: 'girls-dresses',
+    name: "Girls' Dresses & Frocks",
+    image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260825074835_e3b965c3.png',
+    itemCount: 9,
+    lotusUrl: `${LOTUS_BRAND_URL}?catid=girls-dresses`,
+    amazonUrl: LOTUS_BRAND_URL,
   },
   {
-    id: 'baby-wear',
-    name: 'Toddler & Baby Wear',
-    image: '/assets/kids/amazon_prod_6.png',
-    itemCount: 3,
-    amazonUrl: AMAZON_STORE_URL,
-  },
-  {
-    id: 'ribbed-floral',
-    name: 'Ribbed & Floral Sets',
-    image: '/assets/kids/amazon_prod_8.png',
-    itemCount: 6,
-    amazonUrl: AMAZON_STORE_URL,
-  },
-  {
-    id: 'one-shoulder',
-    name: 'One-Shoulder Sets',
-    image: '/assets/kids/amazon_prod_10.png',
-    itemCount: 3,
-    amazonUrl: AMAZON_STORE_URL,
+    id: 'all',
+    name: 'All 65+ Outfits',
+    image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095943_6bf9109a.png',
+    itemCount: 65,
+    lotusUrl: LOTUS_BRAND_URL,
+    amazonUrl: LOTUS_BRAND_URL,
   },
 ];

@@ -1,51 +1,64 @@
 import React, { useState } from 'react';
 import { useShop } from '../context/ShopContext';
-import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle2, ExternalLink } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle2, ShoppingBag } from 'lucide-react';
 
-const AMAZON_STORE_URL = 'https://www.amazon.in/stores/KillusFashion/page/64F63DC1-7F27-424F-9AC2-8C5EDF226B84?lp_asin=B0G825FPHH&ref_=ast_bln';
 const BRAND_WHATSAPP_NUMBER = '918000903192';
 
 export const ContactPage: React.FC = () => {
-  const { sendWhatsAppEnquiry } = useShop();
+  const { sendWhatsAppEnquiry, setCurrentPage, cart } = useShop();
+
+  const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
     phone: '',
-    subject: 'Kids Outfit Sizing & Availability',
+    subject: cart.length > 0 ? 'Order & Delivery Query' : 'Kids Outfit Sizing & Availability',
     message: '',
   });
 
   const [isSubmitted, setIsSubmitted] = useState(false);
 
+  const buildInquiryText = () => {
+    const siteBase = window.location.origin + window.location.pathname.replace(/\/$/, '');
+    const cartDetails =
+      cart.length > 0
+        ? `\n🛍️ *Shopping Bag Items (${cart.length} designs / ${cart.reduce((s, it) => s + it.quantity, 0)} pcs):*\n` +
+          cart
+            .map(
+              (item, i) =>
+                `${i + 1}. *${item.product.name.split('|')[0].trim()}*\n` +
+                `   💰 ₹${item.product.price} | Size: ${item.selectedSize || 'Not selected'} | Qty: ${item.quantity}\n` +
+                `   🔗 ${siteBase}#product/${item.product.id}`
+            )
+            .join('\n\n') +
+          `\n\n💰 *Total Value: ₹${cartTotal.toLocaleString('en-IN')}*\n\n`
+        : '\n\n';
+
+    return (
+      `🌟 *New Customer Inquiry - Killu's Fashion Kids*\n\n` +
+      `👤 *Customer Name:* ${formData.fullName}\n` +
+      `📱 *Mobile / Phone Number:* ${formData.phone}\n` +
+      `✉️ *Email Address:* ${formData.email || 'Not provided'}\n` +
+      `📌 *Subject:* ${formData.subject}` +
+      cartDetails +
+      `💬 *Message / Query:*\n${formData.message || 'I would like to inquire about my order / availability.'}\n\n` +
+      `🛒 _Sent from Killu's Fashion Online Portfolio_`
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (formData.fullName && formData.phone && formData.message) {
-      // Construct detailed WhatsApp message containing the customer's phone number & full query
-      const inquiryText = `🌟 *New Customer Inquiry - Killu's Fashion Kids*\n\n` +
-        `👤 *Customer Name:* ${formData.fullName}\n` +
-        `📱 *Mobile / Phone Number:* ${formData.phone}\n` +
-        `✉️ *Email Address:* ${formData.email || 'Not provided'}\n` +
-        `📌 *Subject:* ${formData.subject}\n\n` +
-        `💬 *Message / Query:*\n${formData.message}\n\n` +
-        `🛒 _Sent from Killu's Fashion Online Portfolio_`;
-
+    if (formData.fullName && formData.phone) {
+      const inquiryText = buildInquiryText();
       const whatsappUrl = `https://wa.me/${BRAND_WHATSAPP_NUMBER}?text=${encodeURIComponent(inquiryText)}`;
-      
-      // Open WhatsApp directly
       window.open(whatsappUrl, '_blank');
       setIsSubmitted(true);
     }
   };
 
   const getWhatsAppDirectUrl = () => {
-    const inquiryText = `🌟 *New Customer Inquiry - Killu's Fashion Kids*\n\n` +
-      `👤 *Customer Name:* ${formData.fullName}\n` +
-      `📱 *Mobile / Phone Number:* ${formData.phone}\n` +
-      `✉️ *Email Address:* ${formData.email || 'Not provided'}\n` +
-      `📌 *Subject:* ${formData.subject}\n\n` +
-      `💬 *Message / Query:*\n${formData.message}\n\n` +
-      `🛒 _Sent from Killu's Fashion Online Portfolio_`;
+    const inquiryText = buildInquiryText();
     return `https://wa.me/${BRAND_WHATSAPP_NUMBER}?text=${encodeURIComponent(inquiryText)}`;
   };
 
@@ -194,7 +207,26 @@ export const ContactPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <div>
+                {cart.length > 0 && (
+                  <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-amber-100 text-amber-700 rounded-xl flex-shrink-0">
+                        <ShoppingBag size={18} />
+                      </div>
+                      <div>
+                        <h4 className="font-display text-xs font-black text-amber-950 uppercase tracking-wider">
+                          Shopping Bag Attached ({cart.length} design{cart.length > 1 ? 's' : ''} · {cart.reduce((s, it) => s + it.quantity, 0)} pcs)
+                        </h4>
+                        <p className="text-[11px] font-sans text-amber-800">
+                          Total Value: <strong className="text-amber-950">₹{cartTotal.toLocaleString('en-IN')}</strong>. All items will be included in your WhatsApp checkout inquiry.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-xs font-display font-black uppercase tracking-wider text-gray-800 mb-2">
@@ -249,7 +281,7 @@ export const ContactPage: React.FC = () => {
                       className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-display font-bold text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors"
                     >
                       <option value="Kids Outfit Sizing & Availability">Kids Outfit Sizing &amp; Availability</option>
-                      <option value="Amazon Order Query">Amazon Order Query</option>
+                      <option value="Order & Delivery Query">Order &amp; Delivery Query</option>
                       <option value="Party Dress & Special Event Wear">Party Dress &amp; Special Event Wear</option>
                       <option value="Bulk / Return Gift Inquiries">Bulk / Return Gift Inquiries</option>
                       <option value="Other Query">Other Query</option>
@@ -266,33 +298,32 @@ export const ContactPage: React.FC = () => {
                     required
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    placeholder="Describe what you are looking for (e.g. sizing for age, color choice, or Amazon order question)..."
-                    className="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-sans font-bold text-gray-900 focus:outline-none focus:border-[#FF9900] focus:bg-white transition-colors resize-none"
+                    placeholder="Describe what you are looking for (e.g. sizing for age, color choice, or outfit question)..."
+                    className="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-sans font-bold text-gray-900 focus:outline-none focus:border-[#E11D48] focus:bg-white transition-colors resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full bg-[#FF9900] hover:bg-[#e68a00] text-white font-display text-xs uppercase tracking-ultra font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-amazon transition-all hover:-translate-y-0.5"
+                  className="w-full bg-[#E11D48] hover:bg-[#BE123C] text-white font-display text-xs uppercase tracking-ultra font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-md transition-all hover:-translate-y-0.5 cursor-pointer"
                 >
                   <Send size={16} />
                   <span>Send Inquiry with Mobile Number</span>
                 </button>
               </form>
+              </div>
             )}
 
-            {/* Quick Amazon CTA bottom */}
+            {/* Quick Catalog CTA bottom */}
             <div className="mt-8 pt-6 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <span className="text-xs font-sans text-gray-600 font-medium">Prefer shopping directly on Amazon?</span>
-              <a
-                href={AMAZON_STORE_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 bg-[#FF9900] hover:bg-[#e68a00] text-white font-display font-black text-xs px-5 py-2.5 rounded-full shadow-amazon transition-all"
+              <span className="text-xs font-sans text-gray-600 font-medium">Looking for immediate shopping?</span>
+              <button
+                onClick={() => setCurrentPage('products')}
+                className="inline-flex items-center gap-2 bg-[#FF9900] hover:bg-[#e68a00] text-white font-display font-black text-xs px-5 py-2.5 rounded-full shadow-md transition-all cursor-pointer"
               >
-                <ExternalLink size={14} />
-                Visit Amazon Store
-              </a>
+                <ShoppingBag size={14} />
+                <span>Explore All 65+ Outfits</span>
+              </button>
             </div>
           </div>
         </div>

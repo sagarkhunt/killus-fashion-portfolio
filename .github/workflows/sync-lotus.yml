@@ -1,0 +1,31 @@
+name: Sync Products from Lotus iMall
+
+on:
+  schedule:
+    - cron: '0 4 * * *' # Runs daily at 4:00 AM UTC
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  sync-products:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Lotus iMall Sync Script
+        run: npm run sync:products
+
+      - name: Commit and Push Changes if Updated
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/data/products.ts src/data/lotus_products.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore(data): auto-sync latest products from Lotus iMall" && git push)

@@ -28,11 +28,11 @@ export const WhyKillus: React.FC = () => {
       color: 'hover:border-amber-400',
     },
     {
-      icon: <ShieldCheck className="w-7 h-7 text-emerald-600" />,
-      bg: 'bg-emerald-100',
-      title: 'Amazon Trusted',
-      description: 'Shop with complete confidence through Amazon India — easy returns, secure payments, and verified customer reviews.',
-      color: 'hover:border-emerald-400',
+      icon: <ShieldCheck className="w-7 h-7 text-[#E11D48]" />,
+      bg: 'bg-rose-100',
+      title: 'Direct From Manufacturer',
+      description: 'Authentic designer wear direct from our Surat studio — verified quality, quick dispatch and complete customer satisfaction.',
+      color: 'hover:border-rose-400',
     },
     {
       icon: <Truck className="w-7 h-7 text-purple-600" />,

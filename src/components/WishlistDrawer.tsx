@@ -22,7 +22,7 @@ export const WishlistDrawer: React.FC = () => {
         onClick={() => setIsWishlistOpen(false)}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+      <div className="fixed inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10">
         <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col justify-between border-l border-killus-ivory-dark">
           {/* Header */}
           <div className="p-6 bg-killus-black text-white flex items-center justify-between">
@@ -63,15 +63,19 @@ export const WishlistDrawer: React.FC = () => {
                   key={product.id}
                   className="flex gap-4 p-3 border border-gray-100 rounded-2xl bg-killus-ivory/50"
                 >
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    className="w-20 h-24 object-cover rounded-xl border border-gray-200 cursor-pointer"
+                  <div
+                    className="w-20 h-20 rounded-xl bg-white border border-gray-200 overflow-hidden flex items-center justify-center p-1 flex-shrink-0 cursor-pointer"
                     onClick={() => {
                       setSelectedProduct(product);
                       setIsWishlistOpen(false);
                     }}
-                  />
+                  >
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
                   <div className="flex-1 flex flex-col justify-between">
                     <div>
                       <div className="flex justify-between items-start">

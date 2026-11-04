@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useShop } from '../context/ShopContext';
 import { Page } from '../types';
-import { ShoppingBag, Heart, Menu, X, Search, ChevronRight } from 'lucide-react';
+import { ShoppingBag, Heart, Menu, X, Search, ChevronRight, FileSpreadsheet, BarChart3 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 export const Navbar: React.FC = () => {
@@ -15,6 +15,8 @@ export const Navbar: React.FC = () => {
     searchQuery,
     setSearchQuery,
     setFilterCategory,
+    isAdmin,
+    setIsExcelManagerOpen,
   } = useShop();
 
   const [isScrolled, setIsScrolled] = useState(false);
@@ -41,6 +43,7 @@ export const Navbar: React.FC = () => {
     { label: 'Products', page: 'products' },
     { label: 'About Us', page: 'about' },
     { label: 'Contact Us', page: 'contact' },
+    ...(isAdmin ? [{ label: 'Visitor Analytics', page: 'analytics' as Page }] : []),
   ];
 
   const handleNavClick = (page: Page) => {
@@ -108,7 +111,19 @@ export const Navbar: React.FC = () => {
             </nav>
 
             {/* RIGHT SIDE ACTIONS */}
-            <div className="flex items-center space-x-4 sm:space-x-6">
+            <div className="flex items-center space-x-3 sm:space-x-5">
+              {/* Excel Manager Button (Admin Mode) */}
+              {isAdmin && (
+                <button
+                  onClick={() => setIsExcelManagerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-xs font-display font-bold transition-all shadow-sm cursor-pointer"
+                  title="Open Excel Import/Export Manager"
+                >
+                  <FileSpreadsheet size={14} className="text-emerald-400" />
+                  <span className="hidden md:inline">Excel Data</span>
+                </button>
+              )}
+
               {/* Search Toggle */}
               <button
                 onClick={() => setSearchBarOpen(!searchBarOpen)}
@@ -225,7 +240,32 @@ export const Navbar: React.FC = () => {
             </div>
 
             {/* Mobile Footer CTAs */}
-            <div className="space-y-4 pt-6 border-t border-white/10">
+            <div className="space-y-3 pt-6 border-t border-white/10">
+              {isAdmin && (
+                <>
+                  <button
+                    onClick={() => {
+                      handleNavClick('analytics');
+                    }}
+                    className="w-full flex items-center justify-center gap-2 bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-500/50 text-indigo-300 text-xs uppercase tracking-ultra font-display font-bold py-2.5 rounded-full text-center transition-colors cursor-pointer"
+                  >
+                    <BarChart3 size={15} className="text-indigo-400" />
+                    <span>Visitor Analytics</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setIsExcelManagerOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 bg-emerald-600/30 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-300 text-xs uppercase tracking-ultra font-display font-bold py-2.5 rounded-full text-center transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet size={15} className="text-emerald-400" />
+                    <span>Excel Manager</span>
+                  </button>
+                </>
+              )}
+
               <button
                 onClick={() => handleNavClick('products')}
                 className="w-full bg-killus-coral hover:bg-killus-coral-dark text-white text-xs uppercase tracking-ultra font-display font-bold py-3 rounded-full text-center shadow-lg"

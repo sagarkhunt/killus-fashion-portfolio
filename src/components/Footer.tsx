@@ -1,10 +1,8 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { Page } from '../types';
-import { Instagram, Facebook, Youtube, MessageCircle, Phone, Mail, MapPin, ExternalLink } from 'lucide-react';
+import { Instagram, Facebook, Youtube, MessageCircle, Phone, Mail, MapPin, ShoppingBag } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-
-const AMAZON_STORE_URL = 'https://www.amazon.in/stores/KillusFashion/page/64F63DC1-7F27-424F-9AC2-8C5EDF226B84?lp_asin=B0G825FPHH&ref_=ast_bln';
 
 export const Footer: React.FC = () => {
   const { setCurrentPage, setFilterCategory, sendWhatsAppEnquiry } = useShop();
@@ -30,7 +28,7 @@ export const Footer: React.FC = () => {
             </div>
 
             <p className="text-white/85 font-sans text-sm leading-relaxed max-w-sm font-normal">
-              Killu's Fashion brings you bright, playful, and premium kids' clothing for boys and girls aged 6 months to 12 years. Available with fast delivery on Amazon India! 🌈
+              Killu's Fashion brings you bright, playful, and premium kids' clothing for boys and girls aged 2 to 12 years. Available with express pan-India fast delivery! 🌈
             </p>
 
             {/* Contact Info */}
@@ -168,48 +166,44 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Amazon & Support */}
+          {/* Lotus iMall & Support */}
           <div className="space-y-4">
             <h4 className="font-display text-sm font-black text-[#FFB800] uppercase tracking-wider">
               Shop & Support
             </h4>
             <ul className="space-y-3 text-xs font-display font-bold uppercase tracking-widest text-white/80">
               <li>
-                <a href={AMAZON_STORE_URL} target="_blank" rel="noreferrer" className="hover:text-[#FF9900] transition-colors flex items-center gap-1.5">
-                  <ExternalLink size={13} /> Amazon Store
-                </a>
+                <button onClick={() => handlePageClick('products')} className="hover:text-[#FFB800] transition-colors flex items-center gap-1.5 text-left cursor-pointer">
+                  <ShoppingBag size={13} /> All Outfits (65+)
+                </button>
               </li>
               <li>
-                <button onClick={() => handlePageClick('contact')} className="hover:text-[#FFB800] transition-colors">
+                <button onClick={() => handlePageClick('contact')} className="hover:text-[#FFB800] transition-colors cursor-pointer">
                   Contact Support
                 </button>
               </li>
               <li>
-                <button onClick={() => sendWhatsAppEnquiry()} className="hover:text-emerald-400 transition-colors flex items-center gap-1.5">
+                <button onClick={() => sendWhatsAppEnquiry()} className="hover:text-emerald-400 transition-colors flex items-center gap-1.5 cursor-pointer">
                   <MessageCircle size={13} /> WhatsApp Chat
                 </button>
               </li>
             </ul>
-
-            {/* Amazon badge */}
-            <div className="mt-4 pt-4 border-t border-white/10">
-              <a
-                href={AMAZON_STORE_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 bg-[#FF9900] hover:bg-[#e68a00] text-white text-xs font-display font-black px-4 py-2.5 rounded-full transition-all duration-300 shadow-amazon"
-              >
-                <ExternalLink size={13} />
-                Shop on Amazon India
-              </a>
-            </div>
           </div>
         </div>
 
         {/* Bottom Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-white/60 font-sans gap-2">
-          <p>© 2026 Killu's Fashion. All rights reserved.</p>
-          <p className="text-center font-medium">Official Kids' Clothing Brand | Available on Amazon India 🛒</p>
+          <p>
+            <span
+              onClick={() => window.dispatchEvent(new CustomEvent('open-admin-tools'))}
+              className="cursor-default select-none"
+              title="Killu's Fashion"
+            >
+              ©
+            </span>{' '}
+            2026 Killu's Fashion. All rights reserved.
+          </p>
+          <p className="text-center font-medium">Official Kids' Clothing Brand | Premium &amp; Playful Wear 🛍️</p>
         </div>
       </div>
     </footer>

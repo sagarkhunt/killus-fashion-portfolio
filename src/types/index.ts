@@ -1,5 +1,7 @@
 export interface Product {
   id: string;
+  styleCode?: string;
+  skuId?: string;
   name: string;
   category: string;
   price: number;
@@ -19,7 +21,19 @@ export interface Product {
   rating?: number;
   reviewsCount?: number;
   amazonUrl?: string;
+  lotusUrl?: string;
+  discount?: string;
   sizes?: string[];
+  // Rich product detail fields (Lotus-style)
+  keyFeatures?: string[];
+  seoTitle?: string;
+  seoDescription?: string;
+  searchKeywords?: string[];
+  brand?: string;
+  careInstructions?: string;
+  countryOfOrigin?: string;
+  slug?: string;
+  selectedSize?: string;
 }
 
 export interface Category {
@@ -28,6 +42,7 @@ export interface Category {
   image: string;
   itemCount: number;
   amazonUrl?: string;
+  lotusUrl?: string;
 }
 
 export interface Collection {
@@ -51,4 +66,4 @@ export interface FilterState {
   priceRange: [number, number];
 }
 
-export type Page = 'home' | 'products' | 'about' | 'contact';
+export type Page = 'home' | 'products' | 'about' | 'contact' | 'analytics';

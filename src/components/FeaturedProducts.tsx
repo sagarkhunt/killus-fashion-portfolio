@@ -1,17 +1,17 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
-import { products } from '../data/products';
 import { Product } from '../types';
-import { Heart, Eye, ShoppingBag, Star, ExternalLink } from 'lucide-react';
+import { Heart, Eye, ShoppingBag, Star } from 'lucide-react';
 
 export const FeaturedProducts: React.FC = () => {
   const {
+    products,
     addToCart,
     toggleWishlist,
     isInWishlist,
     setSelectedProduct,
     setCurrentPage,
-    openAmazonStore,
+    isLiveSync,
   } = useShop();
 
   const featuredList = products.filter((p) => p.isFeatured).slice(0, 8);
@@ -22,9 +22,17 @@ export const FeaturedProducts: React.FC = () => {
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
           <div>
-            <span className="inline-block bg-amber-100 border border-amber-300 text-amber-900 text-xs font-display font-black uppercase tracking-ultra px-3.5 py-1 rounded-full mb-3 shadow-xs">
-              ✨ TRENDING NOW
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="inline-block bg-amber-100 border border-amber-300 text-amber-900 text-xs font-display font-black uppercase tracking-ultra px-3.5 py-1 rounded-full shadow-xs">
+                ✨ TRENDING NOW
+              </span>
+              {isLiveSync && (
+                <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-300 text-emerald-700 text-[11px] font-display font-black uppercase tracking-wider px-3 py-1 rounded-full">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  Live Catalog
+                </span>
+              )}
+            </div>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-display font-black text-gray-900">
               Featured Products 🛍️
             </h2>
@@ -40,8 +48,8 @@ export const FeaturedProducts: React.FC = () => {
           </div>
         </div>
 
-        {/* Product Grid - Images Properly Fill the Card Box Portion */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7">
+        {/* Product Grid - Adaptive responsive layout */}
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
           {featuredList.map((product: Product) => {
             const isWishlisted = isInWishlist(product.id);
             const discount = product.originalPrice
@@ -53,12 +61,16 @@ export const FeaturedProducts: React.FC = () => {
                 key={product.id}
                 className="group relative bg-white rounded-3xl overflow-hidden flex flex-col shadow-kids-card hover:shadow-kids-card-hover border border-gray-100 transition-all duration-300 hover:-translate-y-1.5"
               >
-                {/* Full-Bleed Product Image Box (Fills the allocated portion) */}
-                <div className="relative aspect-[3/4] w-full overflow-hidden bg-gray-50 flex items-center justify-center">
+                {/* Product Image Box - Edge-to-edge fit with zero empty padding */}
+                <div
+                  onClick={() => setSelectedProduct(product)}
+                  className="relative aspect-square w-full overflow-hidden bg-gray-50 cursor-pointer"
+                >
                   <img
                     src={product.image}
                     alt={product.name}
-                    className="w-full h-full object-cover object-top transform group-hover:scale-105 transition-transform duration-700 ease-out"
+                    loading="lazy"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                   />
 
                   {/* Badges */}
@@ -164,13 +176,16 @@ export const FeaturedProducts: React.FC = () => {
                       )}
                     </div>
 
-                    {/* Buy on Amazon CTA */}
+                    {/* Add to Bag CTA */}
                     <button
-                      onClick={() => openAmazonStore(product.amazonUrl)}
-                      className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9900] hover:bg-[#e68a00] text-white font-display font-black py-2.5 rounded-2xl text-xs transition-all duration-300 hover:-translate-y-0.5 shadow-amazon"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addToCart(product);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9900] hover:bg-[#e68a00] text-white font-display font-black py-2.5 rounded-2xl text-xs transition-all duration-300 hover:-translate-y-0.5 shadow-md hover:shadow-lg cursor-pointer"
                     >
-                      <ExternalLink size={13} />
-                      Buy on Amazon
+                      <ShoppingBag size={14} />
+                      Add to Bag
                     </button>
                   </div>
                 </div>
