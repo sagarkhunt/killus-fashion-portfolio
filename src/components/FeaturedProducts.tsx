@@ -2,6 +2,8 @@ import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { Product } from '../types';
 import { Heart, Eye, ShoppingBag, Star } from 'lucide-react';
+import { handleImgError, resolveProductImage } from '../utils/imageResolver';
+import { getValidDiscountPct } from '../services/excelService';
 
 export const FeaturedProducts: React.FC = () => {
   const {
@@ -10,11 +12,18 @@ export const FeaturedProducts: React.FC = () => {
     toggleWishlist,
     isInWishlist,
     setSelectedProduct,
+    setQuickViewProduct,
     setCurrentPage,
     isLiveSync,
+    isLoadingProducts,
   } = useShop();
 
-  const featuredList = products.filter((p) => p.isFeatured).slice(0, 8);
+  const activeList = products
+    .filter((p) => p.isActive !== false && p.availabilityStatus !== 'Inactive' && p.availabilityStatus !== 'Deleted')
+    .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999));
+
+  const markedFeatured = activeList.filter((p) => p.isFeatured);
+  const featuredList = (markedFeatured.length > 0 ? markedFeatured : activeList).slice(0, 8);
 
   return (
     <section className="py-16 sm:py-20 bg-white border-t border-gray-100">
@@ -49,12 +58,17 @@ export const FeaturedProducts: React.FC = () => {
         </div>
 
         {/* Product Grid - Adaptive responsive layout */}
+        {isLoadingProducts && featuredList.length === 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-3xl border border-gray-100 bg-gray-50 animate-pulse aspect-[3/4]" />
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
           {featuredList.map((product: Product) => {
             const isWishlisted = isInWishlist(product.id);
-            const discount = product.originalPrice
-              ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
-              : 0;
+            const discount = getValidDiscountPct(product.price, product.originalPrice) ?? 0;
 
             return (
               <div
@@ -67,9 +81,10 @@ export const FeaturedProducts: React.FC = () => {
                   className="relative aspect-square w-full overflow-hidden bg-gray-50 cursor-pointer"
                 >
                   <img
-                    src={product.image}
+                    src={resolveProductImage(product.image, product)}
                     alt={product.name}
                     loading="lazy"
+                    onError={(e) => handleImgError(e, product)}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                   />
 
@@ -111,14 +126,20 @@ export const FeaturedProducts: React.FC = () => {
                   {/* Quick Action Overlay */}
                   <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/75 via-black/35 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-2">
                     <button
-                      onClick={() => setSelectedProduct(product)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setQuickViewProduct(product);
+                      }}
                       className="bg-white hover:bg-gray-100 text-gray-900 text-xs font-display font-black py-2 px-3.5 rounded-full flex items-center gap-1.5 transition-colors shadow-sm"
                     >
                       <Eye size={13} />
                       <span>Quick View</span>
                     </button>
                     <button
-                      onClick={() => addToCart(product)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addToCart(product);
+                      }}
                       className="bg-[#FF9900] hover:bg-[#e68a00] text-white text-xs font-display font-black py-2 px-3.5 rounded-full flex items-center gap-1.5 transition-colors shadow-sm"
                     >
                       <ShoppingBag size={13} />
@@ -131,14 +152,18 @@ export const FeaturedProducts: React.FC = () => {
                 <div className="p-5 flex-1 flex flex-col justify-between bg-white border-t border-gray-100">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-display uppercase tracking-wider text-gray-600 font-black">
-                        {product.ageGroup}
-                      </span>
+                      {product.ageGroup ? (
+                        <span className="text-xs font-display uppercase tracking-wider text-gray-600 font-black">
+                          {product.ageGroup}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
                       {product.rating && (
                         <div className="flex items-center gap-1 text-amber-500 font-black text-xs">
                           <Star size={12} fill="currentColor" />
                           <span>{product.rating}</span>
-                          {product.reviewsCount && (
+                          {product.reviewsCount !== undefined && (
                             <span className="text-gray-400 font-semibold text-[10px]">({product.reviewsCount})</span>
                           )}
                         </div>
@@ -151,19 +176,21 @@ export const FeaturedProducts: React.FC = () => {
                     >
                       {product.name}
                     </h3>
-                    <p className="text-gray-500 font-sans text-xs line-clamp-1 font-medium">
-                      {product.productType} • {product.fabric}
-                    </p>
+                    {(product.productType || product.fabric) && (
+                      <p className="text-gray-500 font-sans text-xs line-clamp-1 font-medium">
+                        {[product.productType, product.fabric].filter(Boolean).join(' • ')}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Price + Amazon Button */}
+                  {/* Price + Bag Button */}
                   <div className="mt-4 pt-3 border-t border-gray-100">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-baseline gap-2">
                         <span className="font-display text-lg font-black text-gray-900">
                           ₹{product.price.toLocaleString('en-IN')}
                         </span>
-                        {product.originalPrice && (
+                        {product.originalPrice && product.originalPrice > product.price && (
                           <span className="font-sans text-xs text-gray-400 line-through font-normal">
                             ₹{product.originalPrice.toLocaleString('en-IN')}
                           </span>
@@ -193,6 +220,7 @@ export const FeaturedProducts: React.FC = () => {
             );
           })}
         </div>
+        )}
       </div>
     </section>
   );

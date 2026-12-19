@@ -1,6 +1,7 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { Award, Compass, Eye, Heart, ShieldCheck, Sparkles, ArrowRight } from 'lucide-react';
+import { handleImgError } from '../utils/imageResolver';
 
 export const AboutPage: React.FC = () => {
   const { setCurrentPage } = useShop();
@@ -84,8 +85,9 @@ export const AboutPage: React.FC = () => {
             <div className="lg:col-span-5">
               <div className="relative aspect-[3/4] rounded-3xl overflow-hidden shadow-2xl bg-amber-50 p-4 border-2 border-amber-200">
                 <img
-                  src="https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095845_5eca38d0.png"
+                  src="/assets/products/kf-3618382-bla-bei/main.jpg"
                   alt="Killu's Fashion Kids Style"
+                  onError={(e) => handleImgError(e)}
                   className="w-full h-full object-contain rounded-2xl drop-shadow-md"
                 />
               </div>

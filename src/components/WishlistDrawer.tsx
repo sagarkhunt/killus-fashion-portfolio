@@ -1,6 +1,7 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { X, Heart, Trash2, ShoppingBag } from 'lucide-react';
+import { handleImgError, resolveProductImage } from '../utils/imageResolver';
 
 export const WishlistDrawer: React.FC = () => {
   const {
@@ -71,8 +72,9 @@ export const WishlistDrawer: React.FC = () => {
                     }}
                   >
                     <img
-                      src={product.image}
+                      src={resolveProductImage(product.image, product)}
                       alt={product.name}
+                      onError={(e) => handleImgError(e, product)}
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -96,7 +98,7 @@ export const WishlistDrawer: React.FC = () => {
                         </button>
                       </div>
                       <span className="text-[11px] font-sans text-gray-500 block">
-                        {product.productType} · {product.ageGroup}
+                        {[product.productType || product.category, product.ageGroup].filter(Boolean).join(' · ')}
                       </span>
                     </div>
 

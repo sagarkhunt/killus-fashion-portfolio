@@ -17,8 +17,11 @@ import {
 } from 'lucide-react';
 import {
   parseAndValidateExcel,
+  mergeImportedProducts,
   ExcelImportResult,
+  ExcelMergeReport,
 } from '../services/excelService';
+import { handleImgError, resolveProductImage } from '../utils/imageResolver';
 
 export const ExcelManagerModal: React.FC = () => {
   const {
@@ -35,10 +38,16 @@ export const ExcelManagerModal: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'upload' | 'preview' | 'help'>('upload');
   const [isProcessing, setIsProcessing] = useState(false);
   const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
+  const [syncMode, setSyncMode] = useState<'merge' | 'replace'>('merge');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const previewDiff: ExcelMergeReport | null =
+    importResult && importResult.products.length > 0
+      ? mergeImportedProducts(products, importResult.products, syncMode)
+      : null;
 
   if (!isExcelManagerOpen) return null;
 
@@ -92,12 +101,19 @@ export const ExcelManagerModal: React.FC = () => {
   const handleApplyImport = () => {
     if (!importResult || importResult.products.length === 0) return;
 
-    importExcelProducts(importResult.products, selectedFile?.name || 'killus_fashion_products.xlsx');
-    setSuccessToast(`Successfully imported ${importResult.products.length} products into Killus Fashion catalog!`);
+    const report = importExcelProducts(
+      importResult.products,
+      selectedFile?.name || 'killus_fashion_products.xlsx',
+      syncMode,
+      importResult.categories
+    );
+    setSuccessToast(
+      `Synced ${report.mergedProducts.length} catalog products (${report.insertedCount} added, ${report.updatedCount} updated, ${report.deactivatedCount} deactivated, ${report.deletedCount} removed)!`
+    );
 
     setTimeout(() => {
       handleClose();
-    }, 1500);
+    }, 1800);
   };
 
   const handleDownload = async (exportType: 'all' | 'catalog' | 'variants' = 'all') => {
@@ -505,6 +521,51 @@ export const ExcelManagerModal: React.FC = () => {
                 </div>
               )}
 
+              {/* Sync Mode & Diff Preview */}
+              {previewDiff && (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-display font-bold text-gray-800">
+                      Catalog Synchronization Mode (Matches by Product ID or SKU)
+                    </span>
+                    <div className="inline-flex rounded-xl border border-gray-200 bg-white p-0.5 text-[11px] font-display font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setSyncMode('merge')}
+                        className={`px-3 py-1 rounded-lg transition-colors ${
+                          syncMode === 'merge' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-50'
+                        }`}
+                      >
+                        Merge & Update (Keep Unlisted)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncMode('replace')}
+                        className={`px-3 py-1 rounded-lg transition-colors ${
+                          syncMode === 'replace' ? 'bg-rose-600 text-white' : 'text-gray-600 hover:bg-gray-50'
+                        }`}
+                      >
+                        Full Replace (Remove Unlisted)
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px] font-sans">
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2 text-emerald-800 font-bold">
+                      +{previewDiff.insertedCount} New Added
+                    </div>
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-2 text-blue-800 font-bold">
+                      ~{previewDiff.updatedCount} Updated
+                    </div>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2 text-amber-800 font-bold">
+                      {previewDiff.deactivatedCount} Deactivated
+                    </div>
+                    <div className="bg-rose-50 border border-rose-200 rounded-xl p-2 text-rose-800 font-bold">
+                      -{previewDiff.deletedCount} Removed
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Products Preview Table */}
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
                 <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between text-xs font-display font-bold text-gray-700">
@@ -541,8 +602,9 @@ export const ExcelManagerModal: React.FC = () => {
                           </td>
                           <td className="px-3 py-2">
                             <img
-                              src={p.image}
+                              src={resolveProductImage(p.image, p)}
                               alt={p.name}
+                              onError={(e) => handleImgError(e, p)}
                               className="w-8 h-8 rounded-lg object-cover border border-gray-200"
                             />
                           </td>
@@ -558,10 +620,14 @@ export const ExcelManagerModal: React.FC = () => {
                           <td className="px-3 py-2">
                             <span
                               className={`text-[9px] font-display font-bold px-2 py-0.5 rounded-full ${
-                                p.inStock ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                                p.availabilityStatus === 'Deleted' || p.availabilityStatus === 'Inactive'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : p.inStock
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-red-100 text-red-800'
                               }`}
                             >
-                              {p.inStock ? 'In Stock' : 'Out of Stock'}
+                              {p.availabilityStatus || (p.inStock ? 'Active' : 'Out of Stock')}
                             </span>
                           </td>
                         </tr>
@@ -590,7 +656,9 @@ export const ExcelManagerModal: React.FC = () => {
                   className="px-6 py-2.5 rounded-full bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-display font-bold shadow-lg shadow-rose-900/20 transition-all hover:scale-105 inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Check size={14} />
-                  <span>Apply {importResult.validCount} Products to Store</span>
+                  <span>
+                    Apply Changes ({previewDiff ? previewDiff.mergedProducts.length : importResult.validCount} Total in Catalog)
+                  </span>
                 </button>
               </div>
             </div>
@@ -685,8 +753,8 @@ export const ExcelManagerModal: React.FC = () => {
                       <tr>
                         <td className="px-3 py-2 font-mono font-bold text-gray-900">Primary Image URL</td>
                         <td className="px-3 py-2 text-rose-600 font-bold">Yes</td>
-                        <td className="px-3 py-2 text-gray-500">https://img.lotusimall.com/...</td>
-                        <td className="px-3 py-2 text-gray-600">Main card photo and primary pose</td>
+                        <td className="px-3 py-2 text-gray-500">/assets/products/kf-3618382-bla-bei/main.jpg</td>
+                        <td className="px-3 py-2 text-gray-600">Local asset path or valid image URL for main card photo</td>
                       </tr>
                       <tr>
                         <td className="px-3 py-2 font-mono font-bold text-gray-900">Category</td>
@@ -705,6 +773,18 @@ export const ExcelManagerModal: React.FC = () => {
                         <td className="px-3 py-2 text-gray-400">Optional</td>
                         <td className="px-3 py-2 text-gray-500">2-3Y, 3-4Y, 4-5Y, 5-6Y</td>
                         <td className="px-3 py-2 text-gray-600">Comma-separated available sizes</td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-mono font-bold text-gray-900">Availability Status</td>
+                        <td className="px-3 py-2 text-gray-400">Optional</td>
+                        <td className="px-3 py-2 text-gray-500">Active / Out of Stock / Inactive / Deleted</td>
+                        <td className="px-3 py-2 text-gray-600">Inactive hides from shoppers; Deleted removes on import</td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-mono font-bold text-gray-900">Display Order / Subcategory</td>
+                        <td className="px-3 py-2 text-gray-400">Optional</td>
+                        <td className="px-3 py-2 text-gray-500">1 / Boys&apos; Co-Ord Sets</td>
+                        <td className="px-3 py-2 text-gray-600">Controls catalog sort rank and subcategory display</td>
                       </tr>
                       <tr>
                         <td className="px-3 py-2 font-mono font-bold text-gray-900">Key Features</td>

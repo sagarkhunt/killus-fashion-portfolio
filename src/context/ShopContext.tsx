@@ -1,16 +1,21 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Product, CartItem, Page } from '../types';
-import { products as fallbackProducts, LOTUS_BRAND_URL } from '../data/products';
-import { fetchLotusProducts } from '../services/lotusService';
 import {
   ExcelMetadata,
+  ExcelMergeReport,
+  ExcelCategoryInfo,
+  deriveExcelCategories,
   loadStoredExcelProducts,
+  loadCatalogWorkbookFromPublicExcel,
+  mergeImportedProducts,
   saveExcelProductsToStorage,
   resetExcelProductsStorage,
   downloadProductsAsExcel,
   downloadBlankTemplateExcel,
+  resolveInquiryIdentifiers,
 } from '../services/excelService';
 import { recordCustomerVisit, isAdminSession } from '../services/visitorService';
+import { sanitizeProduct } from '../utils/imageResolver';
 
 interface ShopContextType {
   isAdmin: boolean;
@@ -18,13 +23,19 @@ interface ShopContextType {
   currentPage: Page;
   setCurrentPage: (page: Page) => void;
   products: Product[];
+  excelCategories: ExcelCategoryInfo[];
   isLoadingProducts: boolean;
   isLiveSync: boolean;
   isExcelManaged: boolean;
   excelMetadata: ExcelMetadata;
   isExcelManagerOpen: boolean;
   setIsExcelManagerOpen: (open: boolean) => void;
-  importExcelProducts: (newProducts: Product[], filename?: string) => void;
+  importExcelProducts: (
+    newProducts: Product[],
+    filename?: string,
+    syncMode?: 'merge' | 'replace',
+    explicitCategories?: ExcelCategoryInfo[]
+  ) => ExcelMergeReport;
   resetToDefaultExcel: () => void;
   downloadCurrentExcel: (filename?: string, exportType?: 'all' | 'catalog' | 'variants') => Promise<void>;
   downloadBlankTemplate: (filename?: string) => Promise<void>;
@@ -40,6 +51,8 @@ interface ShopContextType {
   isInWishlist: (productId: string) => boolean;
   selectedProduct: Product | null;
   setSelectedProduct: (product: Product | null) => void;
+  quickViewProduct: Product | null;
+  setQuickViewProduct: (product: Product | null) => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   isWishlistOpen: boolean;
@@ -58,17 +71,28 @@ const ShopContext = createContext<ShopContextType | undefined>(undefined);
 
 const getInitialPage = (): Page => {
   const path = window.location.pathname.toLowerCase();
-  if (path.includes('analytics')) return 'analytics';
-  if (path.includes('product') || path.includes('brand') || path.includes('killus-fashion')) return 'products';
-  if (path.includes('about')) return 'about';
-  if (path.includes('contact')) return 'contact';
   const hash = window.location.hash.toLowerCase();
-  if (hash.startsWith('#analytics')) return 'analytics';
-  if (hash.startsWith('#products') || hash.startsWith('#product')) return 'products';
-  if (hash.startsWith('#about')) return 'about';
-  if (hash.startsWith('#contact')) return 'contact';
+  if (path.includes('analytics') || hash.startsWith('#analytics')) return 'analytics';
+  if (path.startsWith('/product/') || hash.startsWith('#product/')) return 'product-detail';
+  if (path.includes('product') || path.includes('brand') || path.includes('killus-fashion') || hash.startsWith('#products')) {
+    return 'products';
+  }
+  if (path.includes('about') || hash.startsWith('#about')) return 'about';
+  if (path.includes('contact') || hash.startsWith('#contact')) return 'contact';
   return 'home';
 };
+
+function extractProductIdFromUrl(): string | null {
+  const path = window.location.pathname;
+  if (path.toLowerCase().startsWith('/product/')) {
+    return decodeURIComponent(path.slice('/product/'.length)).replace(/\/$/, '') || null;
+  }
+  const hash = window.location.hash;
+  if (hash.toLowerCase().startsWith('#product/')) {
+    return decodeURIComponent(hash.slice('#product/'.length)).replace(/\/$/, '') || null;
+  }
+  return null;
+}
 
 export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentPage, setCurrentPageState] = useState<Page>(getInitialPage);
@@ -91,7 +115,18 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setCurrentPage = (page: Page) => {
     setCurrentPageState(page);
-    const basePath = page === 'home' ? '/' : page === 'products' ? '/Brands/killus-fashion' : `/${page}`;
+    if (page !== 'product-detail') {
+      setSelectedProductState(null);
+      document.title = "Killu's Fashion | Premium Kids Clothing Brand India";
+    }
+    const basePath =
+      page === 'home'
+        ? '/'
+        : page === 'products'
+        ? '/Brands/killus-fashion'
+        : page === 'product-detail' && selectedProduct
+        ? `/product/${selectedProduct.id}`
+        : `/${page}`;
     const adminParam = isAdminSession() ? '?admin=1' : '';
     const targetUrl = `${basePath}${adminParam}`;
     if (window.location.pathname + (isAdminSession() ? window.location.search : '') !== targetUrl) {
@@ -114,98 +149,181 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     recordCustomerVisit(currentPage);
   }, [currentPage]);
 
-  // Initialize products and Excel metadata from LocalStorage if user previously imported Excel
+  // Initialize products directly from live `/data/killus_fashion_products.xlsx` (zero JSON fallback),
+  // unless user explicitly uploaded a custom workbook in Admin during this browser session.
   const storedExcel = loadStoredExcelProducts();
-  const [products, setProducts] = useState<Product[]>(() => {
-    return storedExcel ? storedExcel.products : fallbackProducts;
-  });
+  const initialProducts = storedExcel ? storedExcel.products : [];
+  const [products, setProducts] = useState<Product[]>(() => initialProducts);
+  const [excelCategories, setExcelCategories] = useState<ExcelCategoryInfo[]>(() =>
+    deriveExcelCategories(initialProducts)
+  );
 
   const [excelMetadata, setExcelMetadata] = useState<ExcelMetadata>(() => {
     return (
       storedExcel?.meta || {
         isManaged: true,
-        totalProducts: fallbackProducts.length,
-        lastImportDate: new Date().toISOString(),
+        isCustomUpload: false,
+        totalProducts: 0,
+        lastImportDate: null,
         filename: 'killus_fashion_products.xlsx',
-        version: '1.0',
+        version: '3.0',
       }
     );
   });
 
   const [isExcelManagerOpen, setIsExcelManagerOpen] = useState(false);
-  const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(false);
+  const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(() => !storedExcel);
   const [isLiveSync, setIsLiveSync] = useState<boolean>(false);
 
+  // Automatically read live `/data/killus_fashion_products.xlsx` (all 4 sheets) unless user explicitly uploaded a custom sheet
+  useEffect(() => {
+    if (storedExcel?.meta?.isCustomUpload) {
+      setIsLoadingProducts(false);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingProducts(true);
+    loadCatalogWorkbookFromPublicExcel()
+      .then((workbookData) => {
+        if (cancelled || !workbookData || workbookData.products.length === 0) return;
+        const freshById = new Map(workbookData.products.map((p) => [p.id, p]));
+        setProducts(workbookData.products);
+        setExcelCategories(workbookData.categories);
+        setCart((prev) => prev.map((it) => ({ ...it, product: freshById.get(it.product.id) || it.product })));
+        setWishlist((prev) => prev.map((p) => freshById.get(p.id) || p));
+        setIsLiveSync(true);
+        setExcelMetadata({
+          isManaged: true,
+          isCustomUpload: false,
+          totalProducts: workbookData.products.length,
+          lastImportDate: new Date().toISOString(),
+          filename: 'killus_fashion_products.xlsx',
+          version: '3.0',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingProducts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [cart, setCart] = useState<CartItem[]>(() => {
-    const saved = localStorage.getItem('killus_cart');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('killus_cart');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed)
+        ? parsed.map((item: CartItem) => ({ ...item, product: sanitizeProduct(item.product) }))
+        : [];
+    } catch {
+      return [];
+    }
   });
   const [wishlist, setWishlist] = useState<Product[]>(() => {
-    const saved = localStorage.getItem('killus_wishlist');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('killus_wishlist');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.map((p: Product) => sanitizeProduct(p)) : [];
+    } catch {
+      return [];
+    }
   });
   const [selectedProduct, setSelectedProductState] = useState<Product | null>(null);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // SEO-aware product selection: update document title + URL hash while preserving ?admin=1 query param
+  // SEO-aware product navigation: opens dedicated Product Details page cleanly
   const setSelectedProduct = (product: Product | null) => {
+    setQuickViewProduct(null);
     setSelectedProductState(product);
     const adminParam = isAdminSession() ? '?admin=1' : '';
     if (product) {
-      document.title = product.seoTitle || `${product.name} | KILLUS FASHION`;
-      window.history.replaceState(null, '', `${window.location.pathname}${adminParam}#product/${product.id}`);
+      setCurrentPageState('product-detail');
+      document.title = product.seoTitle || `${product.name.split('|')[0].trim()} | KILLUS FASHION`;
+      const targetUrl = `/product/${encodeURIComponent(product.id)}${adminParam}`;
+      if (window.location.pathname + window.location.search !== targetUrl) {
+        window.history.pushState(null, '', targetUrl);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
+      setCurrentPageState('products');
       document.title = "Killu's Fashion | Premium Kids Clothing Brand India";
-      window.history.replaceState(null, '', `${window.location.pathname}${adminParam}`);
+      const targetUrl = `/Brands/killus-fashion${adminParam}`;
+      if (window.location.pathname + window.location.search !== targetUrl) {
+        window.history.pushState(null, '', targetUrl);
+      }
     }
   };
 
   /**
-   * Imports validated Excel products and instantly synchronizes both listing and detail pages
+   * Smart Excel merge/upsert: matches existing records by ID or SKU, updates matched rows,
+   * inserts new products, and safely handles Inactive/Deleted records.
    */
-  const importExcelProducts = (newProducts: Product[], filename?: string) => {
-    setProducts(newProducts);
-    saveExcelProductsToStorage(newProducts, filename);
+  const importExcelProducts = (
+    newProducts: Product[],
+    filename?: string,
+    syncMode: 'merge' | 'replace' = 'merge',
+    explicitCategories?: ExcelCategoryInfo[]
+  ): ExcelMergeReport => {
+    const report = mergeImportedProducts(products, newProducts, syncMode);
+    setProducts(report.mergedProducts);
+    setExcelCategories(deriveExcelCategories(report.mergedProducts, explicitCategories));
+    saveExcelProductsToStorage(report.mergedProducts, filename);
     const newMeta: ExcelMetadata = {
       isManaged: true,
-      totalProducts: newProducts.length,
+      isCustomUpload: true,
+      totalProducts: report.mergedProducts.length,
       lastImportDate: new Date().toISOString(),
       filename: filename || 'killus_fashion_products.xlsx',
-      version: '1.0',
+      version: '3.0',
     };
     setExcelMetadata(newMeta);
 
-    // Keep selectedProduct in sync if it's currently open
     setSelectedProductState((prev) => {
       if (!prev) return null;
-      const updated = newProducts.find((p) => p.id === prev.id || p.lotusUrl === prev.lotusUrl);
-      return updated || prev;
+      const updated = report.mergedProducts.find(
+        (p) => p.id === prev.id || (p.skuId && p.skuId === prev.skuId) || p.lotusUrl === prev.lotusUrl
+      );
+      return updated || null;
     });
+
+    return report;
   };
 
   /**
-   * Resets Excel-managed catalog back to default baseline
+   * Resets Excel-managed catalog back to `/data/killus_fashion_products.xlsx`
    */
   const resetToDefaultExcel = () => {
     resetExcelProductsStorage();
-    setProducts(fallbackProducts);
-    const defaultMeta: ExcelMetadata = {
-      isManaged: true,
-      totalProducts: fallbackProducts.length,
-      lastImportDate: new Date().toISOString(),
-      filename: 'killus_fashion_products.xlsx',
-      version: '1.0',
-    };
-    setExcelMetadata(defaultMeta);
-
-    setSelectedProductState((prev) => {
-      if (!prev) return null;
-      const updated = fallbackProducts.find((p) => p.id === prev.id || p.lotusUrl === prev.lotusUrl);
-      return updated || prev;
-    });
+    setIsLoadingProducts(true);
+    loadCatalogWorkbookFromPublicExcel()
+      .then((workbookData) => {
+        if (workbookData && workbookData.products.length > 0) {
+          setProducts(workbookData.products);
+          setExcelCategories(workbookData.categories);
+          setIsLiveSync(true);
+          setExcelMetadata({
+            isManaged: true,
+            isCustomUpload: false,
+            totalProducts: workbookData.products.length,
+            lastImportDate: new Date().toISOString(),
+            filename: 'killus_fashion_products.xlsx',
+            version: '3.0',
+          });
+          setSelectedProductState((prev) => {
+            if (!prev) return null;
+            const updated = workbookData.products.find(
+              (p) => p.id === prev.id || p.lotusUrl === prev.lotusUrl
+            );
+            return updated || prev;
+          });
+        }
+      })
+      .finally(() => setIsLoadingProducts(false));
   };
 
   /**
@@ -232,13 +350,22 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshProducts = async () => {
     setIsLoadingProducts(true);
     try {
-      const res = await fetchLotusProducts();
-      if (res.products && res.products.length > 0) {
-        setProducts(res.products);
+      const workbookData = await loadCatalogWorkbookFromPublicExcel();
+      if (workbookData && workbookData.products.length > 0) {
+        setProducts(workbookData.products);
+        setExcelCategories(workbookData.categories);
         setIsLiveSync(true);
+        setExcelMetadata({
+          isManaged: true,
+          isCustomUpload: false,
+          totalProducts: workbookData.products.length,
+          lastImportDate: new Date().toISOString(),
+          filename: 'killus_fashion_products.xlsx',
+          version: '3.0',
+        });
       }
     } catch (err) {
-      console.warn('Sync notice, maintaining active catalog:', err);
+      console.warn('Excel sync notice, maintaining active catalog:', err);
     } finally {
       setIsLoadingProducts(false);
     }
@@ -252,28 +379,32 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('killus_wishlist', JSON.stringify(wishlist));
   }, [wishlist]);
 
-  // ── Deep-link: open product modal from URL hash ────────────────────────────
-  // Handles both: page load with #product/{id} AND back/forward navigation
+  // ── Deep-link: open dedicated product page from /product/{id} or #product/{id} ──
   useEffect(() => {
-    const openProductFromHash = () => {
-      const hash = window.location.hash; // e.g. "#product/lotus-3618391"
-      if (hash.startsWith('#product/')) {
-        const productId = hash.replace('#product/', '');
+    const syncProductFromUrl = () => {
+      const productId = extractProductIdFromUrl();
+      if (productId) {
         const found = products.find((p) => p.id === productId);
         if (found) {
           setSelectedProductState(found);
-          document.title = found.seoTitle || `${found.name} | KILLUS FASHION`;
+          setCurrentPageState('product-detail');
+          document.title = found.seoTitle || `${found.name.split('|')[0].trim()} | KILLUS FASHION`;
+          return;
         }
+      }
+      if (getInitialPage() !== 'product-detail') {
+        setSelectedProductState(null);
       }
     };
 
-    // Run on mount and whenever products array changes (in case products load after hash is read)
-    openProductFromHash();
-
-    // Also handle browser back/forward navigation
-    window.addEventListener('hashchange', openProductFromHash);
-    return () => window.removeEventListener('hashchange', openProductFromHash);
-  }, [products]); // re-run when products are populated from live sync
+    syncProductFromUrl();
+    window.addEventListener('hashchange', syncProductFromUrl);
+    window.addEventListener('popstate', syncProductFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncProductFromUrl);
+      window.removeEventListener('popstate', syncProductFromUrl);
+    };
+  }, [products]);
 
   // Scroll to top on page change
   useEffect(() => {
@@ -377,8 +508,12 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const openLotusStore = (url?: string) => {
-    const targetUrl = url || LOTUS_BRAND_URL;
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    // Since Lotus iMall server is closed, route internally to our own catalog instead of a dead 403 link
+    if (!url || url.includes('lotusimall.com') || url.startsWith('/')) {
+      setCurrentPage('products');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   // Backward compatibility
@@ -396,21 +531,27 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    const siteBase = window.location.origin + window.location.pathname.replace(/\/$/, '');
+    const siteBase = window.location.origin;
     const totalAmount = enquiryCart.reduce(
       (sum, item) => sum + item.product.price * item.quantity,
       0
     );
     const totalPieces = enquiryCart.reduce((sum, item) => sum + item.quantity, 0);
+    const summarySkuList: string[] = [];
 
     const itemsText = enquiryCart
       .map((item, idx) => {
         const productName = item.product.name.split('|')[0].trim();
-        const productPageUrl = `${siteBase}#product/${item.product.id}`;
-        const productImageUrl = item.product.image;
-        const mrp = item.product.originalPrice || item.product.price;
-        const priceText = `₹${item.product.price.toLocaleString('en-IN')} (MRP: ₹${mrp.toLocaleString('en-IN')})`;
+        const productPageUrl = `${siteBase}/#product/${item.product.id}`;
+        const rawImg = item.product.image;
+        const productImageUrl = rawImg.startsWith('http') ? rawImg : `${window.location.origin}${rawImg}`;
+        const hasValidMrp = item.product.originalPrice && item.product.originalPrice > item.product.price;
+        const priceText = hasValidMrp
+          ? `₹${item.product.price.toLocaleString('en-IN')} (MRP: ₹${item.product.originalPrice!.toLocaleString('en-IN')})`
+          : `₹${item.product.price.toLocaleString('en-IN')}`;
         const itemSubtotal = item.product.price * item.quantity;
+        const { skuId } = resolveInquiryIdentifiers(item.product, item.selectedSize);
+        summarySkuList.push(skuId);
 
         const hasSizes = item.product.sizes && item.product.sizes.length > 0;
         const sizeText = item.selectedSize
@@ -422,6 +563,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return [
           `🛍️ *Item ${idx + 1}:*`,
           `*${productName}*`,
+          `🏷️ SKU ID: *${skuId}*`,
           `💰 Price: ${priceText}`,
           `📂 Category: ${item.product.productType || item.product.category}`,
           `🔗 Product Link: ${productPageUrl}`,
@@ -441,6 +583,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ``,
       `───────────────────`,
       `🧾 *ORDER SUMMARY:*`,
+      `🏷️ SKU ID: *${summarySkuList.join(', ')}*`,
       `📦 Total Items: ${enquiryCart.length} design(s) (${totalPieces} pcs)`,
       `🚚 Express Shipping: FREE DELIVERY`,
       `💰 *Total Order Value: ₹${totalAmount.toLocaleString('en-IN')}*`,
@@ -456,45 +599,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const phoneNumber = '918000903192'; // Killu's Fashion WhatsApp
     let message = customMessage || '';
 
-    if (product) {
-      // ── Build our OWN project URLs (never Lotus platform URLs) ─────────────
-      // Product page: hash-based deep link to our SPA product detail
-      const siteBase = window.location.origin + window.location.pathname.replace(/\/$/, '');
-      const productPageUrl = `${siteBase}#product/${product.id}`;
-
-      // Product image: the actual image used in our project (publicly accessible CDN URL)
-      const productImageUrl = product.image;
-
-      // ── Product name: trimmed to first segment only (clean reading) ─────────
-      const productName = product.name.split('|')[0].trim();
-
-      // ── Size line: only shown if product has sizes ──────────────────────────
-      const hasSizes = product.sizes && product.sizes.length > 0;
-      const sizeLine = hasSizes
-        ? `📏 Size: ${selectedSize ? `*${selectedSize}*` : '_(please select a size)_'}`
-        : null;
-
-      // ── Quantity: always shown, defaults to 1 ──────────────────────────────
+    if (product && !customMessage) {
       const qty = quantity && quantity >= 1 ? quantity : 1;
-      const qtyLine = `🔢 Quantity: *${qty}*`;
-
-      // ── Assemble final message matching exact required format ───────────────
-      const lines = [
-        `Hello Killu's Fashion! 👋`,
-        ``,
-        `I am interested in:`,
-        `🛍️ *${productName}*`,
-        `💰 Price: ₹${product.price.toLocaleString('en-IN')} (MRP: ₹${(product.originalPrice || product.price).toLocaleString('en-IN')})`,
-        `📂 Category: ${product.productType}`,
-        `🔗 Product Link: ${productPageUrl}`,
-        `🖼️ Image: ${productImageUrl}`,
-        ...(sizeLine ? [sizeLine] : []),
-        qtyLine,
-        ``,
-        `Could you please help me with placing an order?`,
-      ];
-
-      message = lines.join('\n');
+      sendCartWhatsAppEnquiry([{ product, quantity: qty, selectedSize }]);
+      return;
     } else if (!customMessage) {
       if (cart.length > 0) {
         sendCartWhatsAppEnquiry();
@@ -523,6 +631,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentPage,
         setCurrentPage,
         products,
+        excelCategories,
         isLoadingProducts,
         isLiveSync,
         isExcelManaged: true,
@@ -545,6 +654,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isInWishlist,
         selectedProduct,
         setSelectedProduct,
+        quickViewProduct,
+        setQuickViewProduct,
         isCartOpen,
         setIsCartOpen,
         isWishlistOpen,

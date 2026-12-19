@@ -1,16 +1,30 @@
 import React from 'react';
 import { ShoppingBag, Star, Package, ShieldCheck, Truck } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-
-const highlights = [
-  { icon: <Star size={18} className="text-[#E11D48]" />, text: 'Official Brand Store' },
-  { icon: <Truck size={18} className="text-[#E11D48]" />, text: 'Pan-India Fast Shipping' },
-  { icon: <ShieldCheck size={18} className="text-[#E11D48]" />, text: '100% Quality Verified' },
-  { icon: <Package size={18} className="text-[#E11D48]" />, text: 'Up to 78% OFF Offers' },
-];
+import { getValidDiscountPct } from '../services/excelService';
 
 export const AmazonBanner: React.FC = () => {
-  const { setCurrentPage } = useShop();
+  const { setCurrentPage, products } = useShop();
+
+  const activeProducts = products.filter(
+    (p) => p.isActive !== false && p.availabilityStatus !== 'Inactive' && p.availabilityStatus !== 'Deleted'
+  );
+  const prices = activeProducts.map((p) => p.price).filter((p) => p > 0);
+  const minPrice = prices.length > 0 ? Math.min(...prices) : null;
+  const maxDiscount = activeProducts.reduce((max, p) => {
+    const pct = getValidDiscountPct(p.price, p.originalPrice);
+    return pct !== null && pct > max ? pct : max;
+  }, 0);
+
+  const highlights = [
+    { icon: <Star size={18} className="text-[#E11D48]" />, text: 'Official Brand Store' },
+    { icon: <Truck size={18} className="text-[#E11D48]" />, text: 'Pan-India Fast Shipping' },
+    { icon: <ShieldCheck size={18} className="text-[#E11D48]" />, text: '100% Quality Verified' },
+    {
+      icon: <Package size={18} className="text-[#E11D48]" />,
+      text: maxDiscount > 0 ? `Up to ${maxDiscount}% OFF` : 'Direct Studio Pricing',
+    },
+  ];
 
   return (
     <section className="py-14 bg-gradient-to-r from-[#170F28] via-[#2A153A] to-[#120F24] relative overflow-hidden border-y border-white/10">
@@ -26,10 +40,11 @@ export const AmazonBanner: React.FC = () => {
               🛍️ Exclusive Designer Wear
             </div>
             <h3 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black text-white mb-3 leading-tight">
-              Shop 65+ Exclusive Kids' Outfits
+              Shop {activeProducts.length} Exclusive Kids' Outfits
             </h3>
             <p className="text-white/75 font-sans text-sm max-w-lg leading-relaxed">
-              Discover KILLUS FASHION's complete kids catalog with unbelievable offers starting at just ₹280. Direct shopping with fast dispatch &amp; reliable delivery!
+              Discover KILLUS FASHION's complete kids catalog
+              {minPrice !== null ? ` starting at just ₹${minPrice.toLocaleString('en-IN')}` : ''}. Direct shopping with fast dispatch &amp; reliable delivery!
             </p>
           </div>
 

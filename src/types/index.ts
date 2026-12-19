@@ -1,9 +1,14 @@
+export type AvailabilityStatus = 'Active' | 'Out of Stock' | 'Inactive' | 'Deleted';
+
 export interface Product {
   id: string;
   styleCode?: string;
   skuId?: string;
+  variantSkusBySize?: Record<string, string>;
   name: string;
+  brand?: string;
   category: string;
+  subcategory?: string;
   price: number;
   originalPrice?: number;
   image: string;
@@ -15,6 +20,11 @@ export interface Product {
   productType: string;
   occasion: string;
   inStock: boolean;
+  isActive?: boolean;
+  availabilityStatus?: AvailabilityStatus;
+  displayOrder?: number;
+  createdDate?: string;
+  lastUpdatedDate?: string;
   isNew?: boolean;
   isFeatured?: boolean;
   isBestSeller?: boolean;
@@ -29,7 +39,6 @@ export interface Product {
   seoTitle?: string;
   seoDescription?: string;
   searchKeywords?: string[];
-  brand?: string;
   careInstructions?: string;
   countryOfOrigin?: string;
   slug?: string;
@@ -66,4 +75,4 @@ export interface FilterState {
   priceRange: [number, number];
 }
 
-export type Page = 'home' | 'products' | 'about' | 'contact' | 'analytics';
+export type Page = 'home' | 'products' | 'product-detail' | 'about' | 'contact' | 'analytics';

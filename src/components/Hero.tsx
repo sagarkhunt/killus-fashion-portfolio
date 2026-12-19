@@ -1,112 +1,85 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingBag, Sparkles, CheckCircle2, Eye } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
+import { handleImgError, resolveProductImage } from '../utils/imageResolver';
+import { formatCategoryDisplayName, getValidDiscountPct } from '../services/excelService';
 
-export const LOTUS_BRAND_URL = 'https://lotusimall.com/Brands/killus-fashion';
-
-interface FeaturedHeroItem {
-  id: number;
-  image: string;
-  badge: string;
-  title: string;
-  subtitle: string;
-  price: string;
-  mrp: string;
-  discount: string;
-  lotusUrl: string;
-  category: string;
-  ageGroup: string;
+interface HeroSlideConfig {
+  productId: string;
+  badgePrefix: string;
   bgGradient: string;
 }
+
+const HERO_SLIDE_CONFIGS: HeroSlideConfig[] = [
+  { productId: 'lotus-3618382', badgePrefix: '🔥 FEATURED OFFER', bgGradient: 'from-[#141B26] via-[#1D2736] to-[#111720]' },
+  { productId: 'lotus-3619019', badgePrefix: '✨ BEST SELLER CO-ORD', bgGradient: 'from-[#1E1528] via-[#2D1B38] to-[#1A1C2E]' },
+  { productId: 'lotus-3638316', badgePrefix: '💫 SPECIAL FESTIVE WEAR', bgGradient: 'from-[#131124] via-[#1E1435] to-[#121B2A]' },
+  { productId: 'lotus-3618400', badgePrefix: '🌟 VIBRANT SUMMER SET', bgGradient: 'from-[#0F1E22] via-[#162D33] to-[#101B20]' },
+  { productId: 'lotus-3638442', badgePrefix: '☀️ POPULAR CONTRAST SET', bgGradient: 'from-[#221B12] via-[#332415] to-[#1A1610]' },
+];
 
 export const Hero: React.FC = () => {
   const { setCurrentPage, setSelectedProduct, products } = useShop();
 
-  const heroItems: FeaturedHeroItem[] = [
-    {
-      id: 1,
-      image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095845_5eca38d0.png',
-      badge: '🔥 78% OFF OFFER',
-      title: "Boys' Ribbed Mandarin Collar Shirt & Shorts Set",
-      subtitle: "Smart toddler & boys outfit featuring a ribbed Mandarin collar half-sleeve shirt with tailored shorts in classic black & beige.",
-      price: '₹280',
-      mrp: '₹1,299',
-      discount: '78% OFF',
-      lotusUrl: 'https://lotusimall.com/Product/3618382/killus-fashion/boys-clothing/clothing-sets/boys-ribbed-mandarin-collar-half-sleeve-shirt-with-shorts-co-ord-set-black-and-beige',
-      category: "Boys' Sets",
-      ageGroup: '2–9 Years',
-      bgGradient: 'from-[#141B26] via-[#1D2736] to-[#111720]',
-    },
-    {
-      id: 2,
-      image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260728054123_618e1293.png',
-      badge: '✨ BEST SELLER CO-ORD',
-      title: "Girls' Ribbed Top & Wrap Button Skort Set",
-      subtitle: "Chic sleeveless ribbed top paired with a wrap-style button detail skort in warm brown & beige. Party-ready comfort.",
-      price: '₹380',
-      mrp: '₹1,299',
-      discount: '71% OFF',
-      lotusUrl: 'https://lotusimall.com/Product/3618451/killus-fashion/girls-clothing/clothing-sets/girls-ribbed-sleeveless-top-with-wrap-style-button-detail-skort-co-ord-set-casual-party-wear-outfit-for-kids-brown-and-beige',
-      category: "Girls' Co-Ord Sets",
-      ageGroup: '2–10 Years',
-      bgGradient: 'from-[#1E1528] via-[#2D1B38] to-[#1A1C2E]',
-    },
-    {
-      id: 3,
-      image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260825074835_e3b965c3.png',
-      badge: '💫 SPECIAL FESTIVE WEAR',
-      title: "Girls' Gajraj Printed Ruffle A-Line Dress",
-      subtitle: "Charming cute elephant & umbrella print frock with flutter ruffle sleeves in breathable cotton-blend for celebrations & birthdays.",
-      price: '₹340',
-      mrp: '₹1,299',
-      discount: '74% OFF',
-      lotusUrl: 'https://lotusimall.com/Product/3621430/killus-fashion/girls-clothing/dresses/girls-gajraj-printed-cotton-blend-a-line-dress-cute-elephant-and-umbrella-print-frock-sleeveless-ruffle-sleeve-party-wear-dress-for-kids-stylish-casual-and-birthday-wear-beige',
-      category: "Girls' Dresses",
-      ageGroup: '3–12 Years',
-      bgGradient: 'from-[#131124] via-[#1E1435] to-[#121B2A]',
-    },
-    {
-      id: 4,
-      image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095943_6bf9109a.png',
-      badge: '🌟 VIBRANT SUMMER SET',
-      title: "Boys' Ribbed Mandarin Set - White & Green",
-      subtitle: "Breezy white and fresh green tone co-ord set for everyday play, birthday parties, and outdoor family outings.",
-      price: '₹280',
-      mrp: '₹1,299',
-      discount: '78% OFF',
-      lotusUrl: 'https://lotusimall.com/Product/3618395/killus-fashion/boys-clothing/clothing-sets/boys-ribbed-mandarin-collar-half-sleeve-shirt-with-shorts-co-ord-set-white-and-green',
-      category: "Boys' Co-Ords",
-      ageGroup: '2–9 Years',
-      bgGradient: 'from-[#0F1E22] via-[#162D33] to-[#101B20]',
-    },
-    {
-      id: 5,
-      image: 'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727100042_285f9a24.png',
-      badge: '☀️ POPULAR CONTRAST SET',
-      title: "Boys' Ribbed Mandarin Set - White & Brown",
-      subtitle: "Premium ribbed fabric with rich brown contrast shorts. Tailored for maximum breathability and stretch comfort.",
-      price: '₹280',
-      mrp: '₹1,299',
-      discount: '78% OFF',
-      lotusUrl: 'https://lotusimall.com/Product/3618399/killus-fashion/boys-clothing/clothing-sets/boys-ribbed-mandarin-collar-half-sleeve-shirt-with-shorts-co-ord-set-white-and-brown',
-      category: "Boys' Sets",
-      ageGroup: '2–9 Years',
-      bgGradient: 'from-[#221B12] via-[#332415] to-[#1A1610]',
-    },
-  ];
+  const activeProducts = useMemo(
+    () =>
+      products.filter(
+        (p) => p.isActive !== false && p.availabilityStatus !== 'Inactive' && p.availabilityStatus !== 'Deleted'
+      ),
+    [products]
+  );
+
+  const heroItems = useMemo(() => {
+    if (activeProducts.length === 0) return [];
+    const byId = new Map(activeProducts.map((p) => [p.id, p]));
+    const selected = HERO_SLIDE_CONFIGS.map((cfg) => ({
+      product: byId.get(cfg.productId),
+      cfg,
+    })).filter((entry): entry is { product: NonNullable<typeof entry.product>; cfg: HeroSlideConfig } => Boolean(entry.product));
+
+    const sourceList =
+      selected.length > 0
+        ? selected
+        : activeProducts.slice(0, 5).map((p, idx) => ({
+            product: p,
+            cfg: HERO_SLIDE_CONFIGS[idx % HERO_SLIDE_CONFIGS.length],
+          }));
+
+    return sourceList.map(({ product, cfg }, idx) => {
+      const discountPct = getValidDiscountPct(product.price, product.originalPrice);
+      return {
+        id: idx + 1,
+        product,
+        image: resolveProductImage(product.image, product),
+        badge: discountPct !== null && idx === 0 ? `🔥 ${discountPct}% OFF OFFER` : cfg.badgePrefix,
+        title: product.name.split('|')[0].trim(),
+        subtitle: product.description || product.name,
+        price: `₹${product.price.toLocaleString('en-IN')}`,
+        mrp:
+          product.originalPrice && product.originalPrice > product.price
+            ? `₹${product.originalPrice.toLocaleString('en-IN')}`
+            : null,
+        discount: discountPct !== null ? `${discountPct}% OFF` : null,
+        category: product.subcategory || formatCategoryDisplayName(product.category),
+        bgGradient: cfg.bgGradient,
+      };
+    });
+  }, [activeProducts]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || heroItems.length <= 1) return;
     const interval = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % heroItems.length);
     }, 5500);
     return () => clearInterval(interval);
   }, [isPaused, heroItems.length]);
 
-  const current = heroItems[currentIndex];
+  const safeIndex = heroItems.length > 0 ? currentIndex % heroItems.length : 0;
+  const current = heroItems[safeIndex];
+  if (!current) return null;
 
   const handlePrev = () => {
     setCurrentIndex((prev) => (prev - 1 + heroItems.length) % heroItems.length);
@@ -162,13 +135,17 @@ export const Hero: React.FC = () => {
                 <span className="font-display font-black text-3xl sm:text-4xl text-white">
                   {current.price}
                 </span>
-                <span className="font-sans text-base sm:text-lg text-white/50 line-through">
-                  {current.mrp}
-                </span>
+                {current.mrp && (
+                  <span className="font-sans text-base sm:text-lg text-white/50 line-through">
+                    {current.mrp}
+                  </span>
+                )}
               </div>
-              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-display font-black px-3 py-1 rounded-full">
-                {current.discount}
-              </span>
+              {current.discount && (
+                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-display font-black px-3 py-1 rounded-full">
+                  {current.discount}
+                </span>
+              )}
             </div>
 
             {/* CTA Buttons */}
@@ -186,7 +163,7 @@ export const Hero: React.FC = () => {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white font-display font-black px-7 py-4 rounded-full text-sm transition-all duration-300 border border-white/20 backdrop-blur-sm hover:scale-105 cursor-pointer"
               >
                 <Sparkles size={16} className="text-amber-400" />
-                <span>Explore All 65+ Outfits</span>
+                <span>Explore All {activeProducts.length} Outfits</span>
               </button>
             </div>
 
@@ -224,6 +201,7 @@ export const Hero: React.FC = () => {
                     key={current.image}
                     src={current.image}
                     alt={current.title}
+                    onError={(e) => handleImgError(e)}
                     className="w-full h-full object-contain rounded-2xl transition-transform duration-700 ease-out hover:scale-105"
                   />
                 </div>
@@ -232,13 +210,12 @@ export const Hero: React.FC = () => {
                 <div className="w-full pt-3 border-t border-gray-100 flex items-center justify-between">
                   <div className="flex items-baseline gap-2">
                     <span className="font-display font-black text-2xl text-gray-900">{current.price}</span>
-                    <span className="text-xs font-sans text-gray-400 line-through">{current.mrp}</span>
+                    {current.mrp && (
+                      <span className="text-xs font-sans text-gray-400 line-through">{current.mrp}</span>
+                    )}
                   </div>
                   <button
-                    onClick={() => {
-                      const prod = products.find(p => p.image === current.image) || products[0];
-                      if (prod) setSelectedProduct(prod);
-                    }}
+                    onClick={() => setSelectedProduct(current.product)}
                     className="inline-flex items-center gap-1.5 bg-[#FF9900] hover:bg-[#e68a00] text-white text-xs font-display font-black px-5 py-2.5 rounded-xl transition-all shadow-md hover:-translate-y-0.5 cursor-pointer"
                   >
                     <Eye size={13} />

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useShop } from '../context/ShopContext';
+import { resolveInquiryIdentifiers } from '../services/excelService';
 import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle2, ShoppingBag } from 'lucide-react';
 
 const BRAND_WHATSAPP_NUMBER = '918000903192';
@@ -20,19 +21,25 @@ export const ContactPage: React.FC = () => {
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const buildInquiryText = () => {
-    const siteBase = window.location.origin + window.location.pathname.replace(/\/$/, '');
+    const siteBase = window.location.origin;
+    const summarySkus: string[] = [];
     const cartDetails =
       cart.length > 0
         ? `\n🛍️ *Shopping Bag Items (${cart.length} designs / ${cart.reduce((s, it) => s + it.quantity, 0)} pcs):*\n` +
           cart
-            .map(
-              (item, i) =>
+            .map((item, i) => {
+              const { skuId } = resolveInquiryIdentifiers(item.product, item.selectedSize);
+              summarySkus.push(skuId);
+              return (
                 `${i + 1}. *${item.product.name.split('|')[0].trim()}*\n` +
-                `   💰 ₹${item.product.price} | Size: ${item.selectedSize || 'Not selected'} | Qty: ${item.quantity}\n` +
-                `   🔗 ${siteBase}#product/${item.product.id}`
-            )
+                `   🏷️ SKU ID: *${skuId}*\n` +
+                `   💰 ₹${item.product.price.toLocaleString('en-IN')} | Size: ${item.selectedSize || 'Not selected'} | Qty: ${item.quantity}\n` +
+                `   🔗 ${siteBase}/#product/${item.product.id}`
+              );
+            })
             .join('\n\n') +
-          `\n\n💰 *Total Value: ₹${cartTotal.toLocaleString('en-IN')}*\n\n`
+          `\n\n🧾 *Summary SKUs:* *${summarySkus.join(', ')}*` +
+          `\n💰 *Total Value: ₹${cartTotal.toLocaleString('en-IN')}*\n\n`
         : '\n\n';
 
     return (

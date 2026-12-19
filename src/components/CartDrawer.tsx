@@ -1,6 +1,7 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { X, Trash2, ShoppingBag, ArrowRight, MessageCircle, AlertCircle } from 'lucide-react';
+import { handleImgError, resolveProductImage } from '../utils/imageResolver';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -103,8 +104,9 @@ export const CartDrawer: React.FC = () => {
                       title="Click to view product details"
                     >
                       <img
-                        src={item.product.image}
+                        src={resolveProductImage(item.product.image, item.product)}
                         alt={item.product.name}
+                        onError={(e) => handleImgError(e, item.product)}
                         className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
                       />
                     </div>
@@ -134,7 +136,9 @@ export const CartDrawer: React.FC = () => {
 
                         {/* Category & Age Group */}
                         <span className="text-[11px] font-sans text-gray-500 block">
-                          {item.product.productType || item.product.category} · {item.product.ageGroup}
+                          {[item.product.productType || item.product.category, item.product.ageGroup]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
 
                         {/* Size Selector / Badge */}

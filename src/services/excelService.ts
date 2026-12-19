@@ -1,6 +1,13 @@
 import ExcelJS from 'exceljs';
-import { Product } from '../types';
-import { LOTUS_BRAND_URL } from '../data/products';
+import { AvailabilityStatus, Product } from '../types';
+import {
+  isDeadLotusImageUrl,
+  resolveProductImage,
+  resolveProductGallery,
+  sanitizeProduct,
+} from '../utils/imageResolver';
+
+export const STORE_CATALOG_PATH = '/Brands/killus-fashion';
 
 export interface ExcelValidationIssue {
   row: number;
@@ -8,6 +15,17 @@ export interface ExcelValidationIssue {
   field: string;
   type: 'error' | 'warning';
   message: string;
+}
+
+export interface ExcelCategoryInfo {
+  id: string;
+  name: string;
+  subcategories: string[];
+  totalProducts: number;
+  activeProducts: number;
+  featuredCount: number;
+  minPrice?: number;
+  maxPrice?: number;
 }
 
 export interface ExcelImportResult {
@@ -19,58 +37,151 @@ export interface ExcelImportResult {
   duplicateCount: number;
   issues: ExcelValidationIssue[];
   products: Product[];
+  categories?: ExcelCategoryInfo[];
   filename?: string;
+}
+
+export interface ExcelMergeReport {
+  mergedProducts: Product[];
+  insertedCount: number;
+  updatedCount: number;
+  deactivatedCount: number;
+  deletedCount: number;
+  unchangedCount: number;
 }
 
 export interface ExcelMetadata {
   isManaged: boolean;
+  isCustomUpload?: boolean;
   totalProducts: number;
   lastImportDate: string | null;
   filename: string | null;
   version: string;
 }
 
-const STORAGE_DATA_KEY = 'killus_excel_products_data_v2';
-const STORAGE_META_KEY = 'killus_excel_products_meta_v2';
+const STORAGE_DATA_KEY = 'killus_excel_products_data_v7';
+const STORAGE_META_KEY = 'killus_excel_products_meta_v7';
 
-// Comprehensive column name aliases for user-friendly Excel matching
+// Comprehensive column name aliases supporting both new 20+ column schema and legacy templates
 export const COLUMN_ALIASES: Record<string, string[]> = {
-  styleCode: ['style code', 'stylecode', 'style_code', 'style', 'style no', 'style number', 'design code', 'parent style'],
-  skuId: ['sku id', 'skuid', 'sku_id', 'sku', 'item sku', 'variant sku', 'variant sku id', 'barcode', 'item code'],
   id: ['product id', 'id', 'product_id', 'item id', 'lotus id'],
+  styleCode: ['style code', 'stylecode', 'style_code', 'style', 'style no', 'style number', 'design code', 'parent style'],
+  parentSku: ['parent sku', 'parent_sku', 'master sku'],
+  variantSku: ['variant sku id', 'variant sku', 'variant_sku'],
+  skuId: ['sku', 'sku id', 'skuid', 'sku_id', 'item sku', 'barcode', 'item code'],
   name: ['product name', 'name', 'title', 'product_name', 'item name'],
+  brand: ['brand', 'brand name', 'manufacturer'],
   category: ['category', 'product category', 'dept'],
-  productType: ['product type', 'producttype', 'type', 'item type'],
-  price: ['current price (inr)', 'price', 'current price', 'sale price', 'selling price', 'mrp selling'],
-  originalPrice: ['original price (inr)', 'original price', 'mrp', 'old price', 'regular price'],
-  discount: ['discount', 'discount %', 'off', 'offer'],
+  subcategory: ['subcategory', 'sub category', 'sub-category', 'product type', 'producttype', 'type', 'item type'],
+  description: ['product description', 'description', 'details', 'about'],
+  image: [
+    'main image path',
+    'main image url',
+    'primary image path',
+    'primary image url',
+    'image path',
+    'image',
+    'main image',
+    'image url',
+    'primary image',
+    'photo url',
+  ],
+  additionalImages: [
+    'additional image paths',
+    'additional image urls',
+    'additional images',
+    'extra images',
+  ],
+  gallery: [
+    'product gallery paths',
+    'gallery image paths',
+    'gallery image urls (semicolon separated)',
+    'gallery',
+    'gallery images',
+    'photos',
+    'poses',
+  ],
+  originalPrice: ['original price', 'original price (inr)', 'mrp', 'old price', 'regular price'],
+  price: ['selling price', 'current price (inr)', 'price', 'current price', 'sale price', 'mrp selling'],
+  discount: ['discount percentage', 'discount', 'discount %', 'off', 'offer'],
+  sizes: ['available sizes', 'sizes', 'sizes list', 'size options', 'sizes (comma separated)'],
+  size: ['size', 'single size', 'variant size', 'item size'],
+  color: ['available colors', 'color', 'colour', 'shade', 'colors'],
+  lotusUrl: ['product details url', 'canonical lotus url', 'lotus url', 'product url', 'canonical url', 'source url', 'url'],
+  availabilityStatus: ['availability status', 'status', 'availability'],
+  inStock: ['in stock', 'instock', 'stock status', 'in stock (true/false)'],
+  isFeatured: ['featured product', 'is featured', 'featured', 'is_featured', 'is featured (true/false)'],
+  displayOrder: ['display order', 'sort order', 'order', 'position', 'rank'],
+  createdDate: ['created date', 'created at', 'date added'],
+  lastUpdatedDate: ['last updated date', 'updated date', 'last updated', 'modified date'],
   fabric: ['fabric', 'material', 'cloth material'],
-  color: ['color', 'colour', 'shade'],
   ageGroup: ['age group', 'age', 'target age', 'age range'],
   occasion: ['occasion', 'wear occasion', 'usage'],
-  sizes: ['sizes', 'available sizes', 'size options', 'sizes list'],
-  size: ['size', 'single size', 'variant size', 'item size'],
-  inStock: ['in stock', 'instock', 'stock status', 'availability'],
-  isFeatured: ['is featured', 'featured', 'is_featured'],
-  isBestSeller: ['is best seller', 'best seller', 'bestseller', 'top seller'],
-  isNew: ['is new', 'new', 'is_new', 'new arrival'],
-  rating: ['rating', 'stars', 'product rating'],
+  isBestSeller: ['is best seller', 'best seller', 'bestseller', 'top seller', 'is best seller (true/false)'],
+  isNew: ['is new', 'new', 'is_new', 'new arrival', 'is new (true/false)'],
+  rating: ['rating', 'stars', 'product rating', 'rating (1 to 5)'],
   reviewsCount: ['reviews count', 'reviews', 'review count', 'ratings count'],
-  image: ['primary image url', 'image', 'main image', 'image url', 'primary image', 'photo url'],
-  gallery: ['gallery image urls (semicolon separated)', 'gallery', 'gallery images', 'photos', 'extra images', 'poses'],
-  description: ['description', 'product description', 'details', 'about'],
   keyFeatures: ['key features (semicolon separated)', 'key features', 'features', 'highlights', 'bullet points'],
   careInstructions: ['care instructions', 'care', 'washing instructions'],
   countryOfOrigin: ['country of origin', 'origin', 'made in'],
-  lotusUrl: ['canonical lotus url', 'lotus url', 'product url', 'canonical url', 'source url', 'url'],
 };
 
 /**
+ * Derives a clean Subcategory from productType / product name when not explicitly specified.
+ */
+export function deriveSubcategory(p: { subcategory?: string; productType?: string; category?: string; name?: string }): string {
+  if (p.subcategory && p.subcategory.trim()) return p.subcategory.trim();
+  const n = (p.name || '').toLowerCase();
+  if (n.includes('skort')) return "Girls' Skort Co-Ord Sets";
+  if (n.includes('blazer')) return "Girls' Blazer Dresses";
+  if (n.includes('waistcoat')) return "Girls' Waistcoat Co-Ords";
+  if (n.includes('gajraj') || n.includes('elephant') || n.includes('frock')) return "Girls' A-Line Dresses";
+  if (n.includes('floral') && n.includes('skirt')) return "Girls' Skirt Co-Ord Sets";
+  if (n.includes('mandarin') && n.includes('shorts')) return "Boys' Mandarin Collar Shorts Sets";
+  if (n.includes('bow tie') || n.includes('suspender')) {
+    return n.includes('shorts') ? "Boys' Checkered Shorts & Suspenders" : "Boys' Formal Bow-Tie Trouser Sets";
+  }
+  if (n.includes('cargo')) return "Boys' Full Sleeve Cargo Pant Sets";
+  if (n.includes('striped') && n.includes('formal')) return "Boys' Striped Formal Pant Sets";
+  if (n.includes('star print') || n.includes('ufo')) return "Boys' Printed Formal Sets";
+  if (n.includes('shorts')) return "Boys' Printed Summer Shorts Sets";
+  return p.productType || 'Designer Kids Wear';
+}
+
+export function deriveCategorySlug(raw: string): string {
+  const lower = (raw || '').toLowerCase().trim();
+  if (!lower) return 'girls-coord';
+  if (lower === 'boys-clothing' || lower.includes('boy')) return 'boys-clothing';
+  if (lower === 'girls-dresses' || (lower.includes('girl') && lower.includes('dress')) || lower === 'dresses') {
+    return 'girls-dresses';
+  }
+  if (lower === 'girls-coord' || lower.includes('co-ord') || lower.includes('coord') || lower.includes('girl')) {
+    return 'girls-coord';
+  }
+  if (lower === 'baby-wear' || lower.includes('baby') || lower.includes('infant')) return 'baby-wear';
+  return lower.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'girls-coord';
+}
+
+export function formatCategoryDisplayName(slug: string): string {
+  const map: Record<string, string> = {
+    'boys-clothing': "Boys' Clothing",
+    'girls-coord': "Girls' Co-Ord Sets",
+    'girls-dresses': "Girls' Dresses",
+    'baby-wear': 'Baby Wear',
+  };
+  if (map[slug]) return map[slug];
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/**
  * Generates or formats a Style Code for Killus Fashion apparel.
- * Format: "KF-STYLE-{number}" e.g. "KF-STYLE-3618382"
  */
 export function generateStyleCode(p: { id?: string; styleCode?: string; name?: string }): string {
-  if (p.styleCode && p.styleCode.trim()) return p.styleCode.trim().toUpperCase();
+  if (p.styleCode && p.styleCode.trim()) return p.styleCode.trim();
   const rawId = p.id || '';
   const numId = rawId.replace(/[^0-9]/g, '');
   if (numId) return `KF-STYLE-${numId}`;
@@ -79,26 +190,23 @@ export function generateStyleCode(p: { id?: string; styleCode?: string; name?: s
 
 /**
  * Generates or formats an SKU ID for a product color or specific size variant.
- * Color-level: "KF-{number}-{color}" e.g. "KF-3618382-BLA-BEI"
- * Size-level:  "KF-{number}-{color}-{size}" e.g. "KF-3618382-BLA-BEI-9-12M"
  */
 export function generateSkuId(
   p: { id?: string; skuId?: string; color?: string; name?: string },
   size?: string
 ): string {
-  if (!size && p.skuId && p.skuId.trim()) return p.skuId.trim().toUpperCase();
+  if (!size && p.skuId && p.skuId.trim()) return p.skuId.trim();
 
   const rawId = p.id || '';
   const numId = rawId.replace(/[^0-9]/g, '') || rawId.replace(/^lotus-|^kf-/, '').toUpperCase() || 'ITEM';
 
-  // Clean color code (e.g. "Black & Beige" -> "BLA-BEI", "White" -> "WHI")
   const colorStr = (p.color || '').trim();
   let colorCode = 'CLR';
   if (colorStr) {
     const parts = colorStr
       .split(/[&/+,]+/)
       .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 3));
-    colorCode = parts.filter(Boolean).join('-') || colorStr.substring(0, 3).toUpperCase();
+    colorCode = parts.filter(Boolean).slice(0, 2).join('-') || colorStr.substring(0, 3).toUpperCase();
   }
 
   const baseSku = `KF-${numId}-${colorCode}`;
@@ -109,23 +217,214 @@ export function generateSkuId(
   return baseSku;
 }
 
+/**
+ * Resolves exact SKU ID & Style Code for WhatsApp order/product inquiries
+ * using Excel Sheet 2 (`Variants`) size-wise SKUs when a size is chosen.
+ */
+export function resolveInquiryIdentifiers(
+  p: Product,
+  selectedSize?: string
+): { skuId: string; styleCode: string; variantSku?: string } {
+  const sizeKey = selectedSize?.trim();
+  const skuMap = p.variantSkusBySize || {};
+  let variantSku: string | undefined;
+  if (sizeKey) {
+    variantSku =
+      skuMap[sizeKey] ||
+      Object.entries(skuMap).find(([k]) => k.trim().toLowerCase() === sizeKey.toLowerCase())?.[1];
+  }
+  const styleCode = (p.styleCode || generateStyleCode(p)).trim();
+  const parentOrBaseSku = (p.skuId || generateSkuId(p)).trim();
+  const skuId = variantSku || styleCode || parentOrBaseSku;
+  return { skuId, styleCode, variantSku };
+}
+
 function normalizeHeader(str: string): string {
   if (!str) return '';
   return String(str).toLowerCase().trim().replace(/[\s_-]+/g, ' ');
 }
 
+function mapRowHeaders(headerRow: ExcelJS.Row): Record<string, number> {
+  const columnMap: Record<string, number> = {};
+  headerRow.eachCell((cell, colNumber) => {
+    const normalized = normalizeHeader(cell.text);
+    let matchedField: string | null = null;
+    for (const [field, aliases] of Object.entries(COLUMN_ALIASES)) {
+      if (aliases.includes(normalized)) {
+        matchedField = field;
+        break;
+      }
+    }
+    if (!matchedField) {
+      let longestMatchLen = 0;
+      for (const [field, aliases] of Object.entries(COLUMN_ALIASES)) {
+        for (const alias of aliases) {
+          if (normalized.includes(alias) && alias.length > longestMatchLen) {
+            longestMatchLen = alias.length;
+            matchedField = field;
+          }
+        }
+      }
+    }
+    if (matchedField && !columnMap[matchedField]) {
+      columnMap[matchedField] = colNumber;
+    }
+  });
+  return columnMap;
+}
+
+/**
+ * Sorts kids clothing sizes logically from Months (6-12M, 9-12M...) to Years (1-2Y..11-12Y).
+ */
+export function sortKidSizes(sizes: string[]): string[] {
+  const rank = (s: string): number => {
+    const u = s.trim().toUpperCase();
+    const firstNum = u.match(/^(\d+(?:\.\d+)?)/);
+    if (u.endsWith('M')) {
+      return firstNum ? parseFloat(firstNum[1]) : 0;
+    }
+    if (u.endsWith('Y')) {
+      return firstNum ? 100 + parseFloat(firstNum[1]) * 10 : 300;
+    }
+    const std = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
+    const idx = std.indexOf(u);
+    return idx >= 0 ? 500 + idx : 900;
+  };
+  return Array.from(new Set(sizes.map((s) => s.trim()).filter(Boolean))).sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * Derives clean category & subcategory summaries directly from active products + Sheet 3 metadata.
+ */
+export function deriveExcelCategories(
+  products: Product[],
+  explicitSheetCategories?: ExcelCategoryInfo[]
+): ExcelCategoryInfo[] {
+  const nameMap = new Map<string, string>();
+  (explicitSheetCategories || []).forEach((c) => {
+    if (c.id && c.name) nameMap.set(c.id, c.name);
+  });
+
+  const catGroups = new Map<string, Product[]>();
+  products
+    .filter((p) => p.availabilityStatus !== 'Deleted')
+    .forEach((p) => {
+      const slug = p.category || 'uncategorized';
+      if (!catGroups.has(slug)) catGroups.set(slug, []);
+      catGroups.get(slug)!.push(p);
+    });
+
+  return Array.from(catGroups.entries()).map(([catId, items]) => {
+    const activeItems = items.filter((p) => p.isActive !== false && p.availabilityStatus !== 'Inactive');
+    const prices = items.map((p) => p.price).filter((n) => n > 0);
+    const subs = Array.from(new Set(items.map((p) => (p.subcategory || '').trim()).filter(Boolean)));
+    return {
+      id: catId,
+      name: nameMap.get(catId) || formatCategoryDisplayName(catId),
+      subcategories: subs,
+      totalProducts: items.length,
+      activeProducts: activeItems.length,
+      featuredCount: activeItems.filter((p) => p.isFeatured).length,
+      minPrice: prices.length ? Math.min(...prices) : undefined,
+      maxPrice: prices.length ? Math.max(...prices) : undefined,
+    };
+  });
+}
+
 function parseBool(val: any, defaultVal = false): boolean {
   if (val === undefined || val === null || val === '') return defaultVal;
   const s = String(val).toLowerCase().trim();
-  if (['true', 'yes', '1', 'y', 'in stock'].includes(s)) return true;
-  if (['false', 'no', '0', 'n', 'out of stock'].includes(s)) return false;
+  if (['true', 'yes', '1', 'y', 'in stock', 'active', 'available'].includes(s)) return true;
+  if (['false', 'no', '0', 'n', 'out of stock', 'inactive', 'deleted', 'disabled'].includes(s)) return false;
   return defaultVal;
+}
+
+function parseAvailability(rawStatus: any, rawInStock: any): {
+  availabilityStatus: AvailabilityStatus;
+  inStock: boolean;
+  isActive: boolean;
+} {
+  const s = String(rawStatus || '').toLowerCase().trim();
+  if (s === 'deleted' || s === 'delete' || s === 'removed') {
+    return { availabilityStatus: 'Deleted', inStock: false, isActive: false };
+  }
+  if (s === 'inactive' || s === 'disabled' || s === 'discontinued' || s === 'hidden' || s === 'draft') {
+    return { availabilityStatus: 'Inactive', inStock: false, isActive: false };
+  }
+  if (s === 'out of stock' || s === 'out_of_stock' || s === 'sold out' || s === 'unavailable') {
+    return { availabilityStatus: 'Out of Stock', inStock: false, isActive: true };
+  }
+  if (s === 'active' || s === 'in stock' || s === 'available') {
+    return { availabilityStatus: 'Active', inStock: true, isActive: true };
+  }
+  const inStock = parseBool(rawInStock, true);
+  return {
+    availabilityStatus: inStock ? 'Active' : 'Out of Stock',
+    inStock,
+    isActive: true,
+  };
+}
+
+function extractRawCellValue(cell: ExcelJS.Cell): any {
+  const val: any = cell?.value;
+  if (val === undefined || val === null) return undefined;
+  if (typeof val === 'object') {
+    if ('result' in val && val.result !== undefined) return val.result;
+    if ('richText' in val && Array.isArray(val.richText)) {
+      return val.richText.map((part: any) => part?.text || '').join('');
+    }
+    if ('text' in val && val.text !== undefined) return val.text;
+    if (val instanceof Date) return val;
+  }
+  return val;
+}
+
+function extractCellText(cell: ExcelJS.Cell): string {
+  const raw = extractRawCellValue(cell);
+  if (raw === undefined || raw === null) {
+    return cell?.text ? String(cell.text).trim() : '';
+  }
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return raw.toISOString().split('T')[0];
+  }
+  const s = String(raw).trim();
+  if (s && s !== '[object Object]') return s;
+  return cell?.text ? String(cell.text).trim() : '';
+}
+
+function extractNumericCell(cell: ExcelJS.Cell): number | undefined {
+  const raw = extractRawCellValue(cell);
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw === 'number') return isNaN(raw) ? undefined : raw;
+  const cleaned = String(raw).replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.') return undefined;
+  const n = parseFloat(cleaned);
+  return isNaN(n) ? undefined : n;
+}
+
+export function getValidDiscountPct(price?: number, originalPrice?: number): number | null {
+  if (
+    typeof price !== 'number' ||
+    typeof originalPrice !== 'number' ||
+    isNaN(price) ||
+    isNaN(originalPrice) ||
+    price <= 0 ||
+    originalPrice <= price
+  ) {
+    return null;
+  }
+  const pct = Math.round(((originalPrice - price) / originalPrice) * 100);
+  return pct > 0 ? pct : null;
 }
 
 function parseNumber(val: any, defaultVal = 0): number {
   if (val === undefined || val === null || val === '') return defaultVal;
+  if (typeof val === 'object' && 'result' in val && val.result !== undefined) {
+    return parseNumber(val.result, defaultVal);
+  }
   if (typeof val === 'number') return isNaN(val) ? defaultVal : val;
-  const cleaned = String(val).replace(/[^\d.]/g, '');
+  const cleaned = String(val).replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.') return defaultVal;
   const n = parseFloat(cleaned);
   return isNaN(n) ? defaultVal : n;
 }
@@ -133,18 +432,44 @@ function parseNumber(val: any, defaultVal = 0): number {
 function parseList(val: any, delimiter = ';'): string[] {
   if (!val) return [];
   if (Array.isArray(val)) return val.map((s) => String(s).trim()).filter(Boolean);
-  const str = String(val);
-  return str.split(new RegExp(`[${delimiter}\n\r]+`)).map((s) => s.trim()).filter(Boolean);
+  return String(val)
+    .split(new RegExp(`[${delimiter}\n\r]+`))
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function parseSizesList(val: any): string[] {
-  if (!val) return ['2-3Y', '3-4Y', '4-5Y', '5-6Y', '7-8Y', '9-10Y'];
+  if (!val) return [];
   if (Array.isArray(val)) return val.map((s) => String(s).trim()).filter(Boolean);
-  return String(val).split(/[,;/\n\r]+/).map((s) => s.trim()).filter(Boolean);
+  return String(val)
+    .split(/[,;/\n\r]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function formatDateCell(val: any, fallback: string): string {
+  if (!val) return fallback;
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return val.toISOString().split('T')[0];
+  }
+  const str = String(val).trim();
+  if (!str) return fallback;
+  return str.slice(0, 10);
+}
+
+function colNumberToLetter(col: number): string {
+  let letter = '';
+  let c = col;
+  while (c > 0) {
+    const mod = (c - 1) % 26;
+    letter = String.fromCharCode(65 + mod) + letter;
+    c = Math.floor((c - mod) / 26);
+  }
+  return letter;
 }
 
 /**
- * Validates and parses an Excel file (File or ArrayBuffer) in the browser.
+ * Validates and parses an Excel workbook (.xlsx / .xls) in browser or Node.
  */
 export async function parseAndValidateExcel(
   fileOrBuffer: File | ArrayBuffer,
@@ -152,19 +477,14 @@ export async function parseAndValidateExcel(
 ): Promise<ExcelImportResult> {
   const issues: ExcelValidationIssue[] = [];
   const validProductsMap = new Map<string, Product>();
+  const skuToIdMap = new Map<string, string>();
   let duplicateCount = 0;
   let totalRows = 0;
+  const todayIso = new Date().toISOString().split('T')[0];
 
   try {
     const workbook = new ExcelJS.Workbook();
-    let buffer: ArrayBuffer;
-
-    if (fileOrBuffer instanceof File) {
-      buffer = await fileOrBuffer.arrayBuffer();
-    } else {
-      buffer = fileOrBuffer;
-    }
-
+    const buffer = fileOrBuffer instanceof File ? await fileOrBuffer.arrayBuffer() : fileOrBuffer;
     await workbook.xlsx.load(buffer);
 
     const worksheet = workbook.worksheets[0];
@@ -182,15 +502,12 @@ export async function parseAndValidateExcel(
       };
     }
 
-    // Map headers
+    // Map headers using exact first, then longest substring match
     const headerRow = worksheet.getRow(1);
     const columnMap: Record<string, number> = {};
 
     headerRow.eachCell((cell, colNumber) => {
-      const rawText = cell.text;
-      const normalized = normalizeHeader(rawText);
-
-      // 1. Exact match
+      const normalized = normalizeHeader(cell.text);
       let matchedField: string | null = null;
       for (const [field, aliases] of Object.entries(COLUMN_ALIASES)) {
         if (aliases.includes(normalized)) {
@@ -198,8 +515,6 @@ export async function parseAndValidateExcel(
           break;
         }
       }
-
-      // 2. Substring fallback
       if (!matchedField) {
         let longestMatchLen = 0;
         for (const [field, aliases] of Object.entries(COLUMN_ALIASES)) {
@@ -211,15 +526,17 @@ export async function parseAndValidateExcel(
           }
         }
       }
-
       if (matchedField && !columnMap[matchedField]) {
         columnMap[matchedField] = colNumber;
       }
     });
 
-    // Required headers validation
-    const requiredFields = ['id', 'name', 'price', 'image'];
-    const missingFields = requiredFields.filter((f) => !columnMap[f]);
+    // Required column checks: allow matching via Product ID or SKU + Product Name + Price
+    const missingFields: string[] = [];
+    if (!columnMap.id && !columnMap.skuId) missingFields.push('Product ID / SKU');
+    if (!columnMap.name) missingFields.push('Product Name');
+    if (!columnMap.price) missingFields.push('Selling Price');
+
     if (missingFields.length > 0) {
       return {
         success: false,
@@ -232,17 +549,135 @@ export async function parseAndValidateExcel(
           row: 1,
           field: f,
           type: 'error',
-          message: `Required column missing from Excel header: "${f.toUpperCase()}"`,
+          message: `Required column missing from Excel header: "${f}"`,
         })),
         products: [],
         filename,
       };
     }
 
-    // Row-by-row validation & ingestion
+    // Read Sheet 2 (Variants), Sheet 3 (Categories), and Sheet 4 (Product Images)
+    // User edits on Sheet 2 ("Variants (Color & Size-Wise)") take precedence for Selling Price,
+    // Original Price, Style Code, Parent SKU, Sizes, and Variant Metadata.
+    const variantsSheet = workbook.worksheets.find((ws, idx) => idx > 0 && normalizeHeader(ws.name).includes('variant'));
+    const variantSizesByPid = new Map<string, Set<string>>();
+    const variantDataByPid = new Map<
+      string,
+      {
+        price?: number;
+        originalPrice?: number;
+        styleCode?: string;
+        parentSku?: string;
+        variantSku?: string;
+        color?: string;
+        ageGroup?: string;
+        category?: string;
+        subcategory?: string;
+        fabric?: string;
+        image?: string;
+        variantSkusBySize: Record<string, string>;
+        hasActiveRow: boolean;
+        lastStatus?: string;
+      }
+    >();
+    if (variantsSheet && variantsSheet.rowCount > 1) {
+      const vColMap = mapRowHeaders(variantsSheet.getRow(1));
+      const pidCol = vColMap.id || 4;
+      const vSkuCol = vColMap.variantSku;
+      const vStyleCol = vColMap.styleCode;
+      const vParentSkuCol = vColMap.parentSku || vColMap.skuId;
+      const vColorCol = vColMap.color;
+      const sizeCol = vColMap.size || 7;
+      const vAgeCol = vColMap.ageGroup;
+      const vCatCol = vColMap.category;
+      const vSubCol = vColMap.subcategory;
+      const vPriceCol = vColMap.price;
+      const vOriginalPriceCol = vColMap.originalPrice;
+      const statusCol = vColMap.availabilityStatus || vColMap.inStock || 14;
+      const vFabricCol = vColMap.fabric;
+      const vImageCol = vColMap.image;
+
+      for (let r = 2; r <= variantsSheet.rowCount; r++) {
+        const vRow = variantsSheet.getRow(r);
+        const pid = extractCellText(vRow.getCell(pidCol)).toLowerCase();
+        if (!pid) continue;
+        const sz = extractCellText(vRow.getCell(sizeCol));
+        const st = extractCellText(vRow.getCell(statusCol)).toLowerCase();
+        const isActiveVariant = st !== 'deleted' && st !== 'inactive';
+
+        let entry = variantDataByPid.get(pid);
+        if (!entry) {
+          entry = { variantSkusBySize: {}, hasActiveRow: false };
+          variantDataByPid.set(pid, entry);
+        }
+        if (st) entry.lastStatus = st;
+        if (!isActiveVariant) continue;
+
+        entry.hasActiveRow = true;
+        if (sz) {
+          if (!variantSizesByPid.has(pid)) variantSizesByPid.set(pid, new Set());
+          variantSizesByPid.get(pid)!.add(sz);
+        }
+
+        const vp = vPriceCol ? extractNumericCell(vRow.getCell(vPriceCol)) : undefined;
+        const vmrp = vOriginalPriceCol ? extractNumericCell(vRow.getCell(vOriginalPriceCol)) : undefined;
+        if (entry.price === undefined && vp !== undefined && vp > 0) entry.price = vp;
+        if (entry.originalPrice === undefined && vmrp !== undefined && vmrp > 0) entry.originalPrice = vmrp;
+        if (!entry.styleCode && vStyleCol) entry.styleCode = extractCellText(vRow.getCell(vStyleCol)) || undefined;
+        if (!entry.parentSku && vParentSkuCol) entry.parentSku = extractCellText(vRow.getCell(vParentSkuCol)) || undefined;
+        const rowVarSku = vSkuCol ? extractCellText(vRow.getCell(vSkuCol)) : '';
+        if (!entry.variantSku && rowVarSku) entry.variantSku = rowVarSku;
+        if (sz && rowVarSku) entry.variantSkusBySize[sz] = rowVarSku;
+        if (!entry.color && vColorCol) entry.color = extractCellText(vRow.getCell(vColorCol)) || undefined;
+        if (!entry.ageGroup && vAgeCol) entry.ageGroup = extractCellText(vRow.getCell(vAgeCol)) || undefined;
+        if (!entry.category && vCatCol) entry.category = extractCellText(vRow.getCell(vCatCol)) || undefined;
+        if (!entry.subcategory && vSubCol) entry.subcategory = extractCellText(vRow.getCell(vSubCol)) || undefined;
+        if (!entry.fabric && vFabricCol) entry.fabric = extractCellText(vRow.getCell(vFabricCol)) || undefined;
+        if (!entry.image && vImageCol) entry.image = extractCellText(vRow.getCell(vImageCol)) || undefined;
+      }
+    }
+
+    const categoriesSheet = workbook.worksheets.find((ws) => normalizeHeader(ws.name) === 'categories');
+    const explicitCategories: ExcelCategoryInfo[] = [];
+    if (categoriesSheet && categoriesSheet.rowCount > 1) {
+      for (let r = 2; r <= categoriesSheet.rowCount; r++) {
+        const cRow = categoriesSheet.getRow(r);
+        const cid = String(cRow.getCell(1).text || '').trim();
+        const cname = String(cRow.getCell(2).text || '').trim();
+        if (!cid) continue;
+        explicitCategories.push({
+          id: deriveCategorySlug(cid),
+          name: cname || formatCategoryDisplayName(cid),
+          subcategories: parseList(cRow.getCell(3).text, ';'),
+          totalProducts: parseNumber(cRow.getCell(4).value, 0),
+          activeProducts: parseNumber(cRow.getCell(5).value, 0),
+          featuredCount: parseNumber(cRow.getCell(6).value, 0),
+          minPrice: parseNumber(cRow.getCell(7).value, 0) || undefined,
+          maxPrice: parseNumber(cRow.getCell(8).value, 0) || undefined,
+        });
+      }
+    }
+
+    // Optional: read Product Images sheet if present to enrich galleries
+    const imagesSheet = workbook.worksheets.find((ws) => normalizeHeader(ws.name) === 'product images');
+    const imagesByProductId = new Map<string, string[]>();
+    if (imagesSheet && imagesSheet.rowCount > 1) {
+      for (let r = 2; r <= imagesSheet.rowCount; r++) {
+        const imgRow = imagesSheet.getRow(r);
+        const pid = String(imgRow.getCell(1).text || '').trim();
+        const url = String(imgRow.getCell(6).text || imgRow.getCell(5).text || '').trim();
+        if (pid && url && !isDeadLotusImageUrl(url)) {
+          if (!imagesByProductId.has(pid)) imagesByProductId.set(pid, []);
+          imagesByProductId.get(pid)!.push(url);
+        }
+      }
+    }
+
     for (let rowNumber = 2; rowNumber <= worksheet.rowCount; rowNumber++) {
       const row = worksheet.getRow(rowNumber);
-      const hasValues = row.values && (row.values as any[]).some((v) => v !== null && v !== undefined && String(v).trim() !== '');
+      const hasValues =
+        row.values &&
+        (row.values as any[]).some((v) => v !== null && v !== undefined && String(v).trim() !== '');
       if (!hasValues) continue;
 
       totalRows++;
@@ -250,69 +685,60 @@ export async function parseAndValidateExcel(
       const getVal = (field: string): string | undefined => {
         const colNum = columnMap[field];
         if (!colNum) return undefined;
-        const cell = row.getCell(colNum);
-        return cell.value !== null && cell.value !== undefined ? cell.text : undefined;
+        const text = extractCellText(row.getCell(colNum));
+        return text !== '' ? text : undefined;
       };
 
-      const idRaw = getVal('id');
-      const nameRaw = getVal('name');
+      const getNum = (field: string): number | undefined => {
+        const colNum = columnMap[field];
+        if (!colNum) return undefined;
+        return extractNumericCell(row.getCell(colNum));
+      };
+
+      const idRaw = getVal('id')?.trim() || '';
+      const skuRaw = getVal('skuId')?.trim() || '';
+      const nameRaw = getVal('name')?.trim() || '';
       const priceRaw = getVal('price');
-      const imageRaw = getVal('image');
+      const imageRaw = getVal('image')?.trim() || '';
 
-      // 1. ID Check
-      if (!idRaw || !idRaw.trim()) {
-        issues.push({ row: rowNumber, field: 'id', type: 'error', message: 'Missing product ID / SKU' });
+      if (!idRaw && !skuRaw) {
+        issues.push({ row: rowNumber, field: 'id', type: 'error', message: 'Missing both Product ID and SKU' });
         continue;
       }
-      const id = idRaw.trim();
+      const id = idRaw || `kf-${skuRaw.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      const dedupeKey = id.toLowerCase();
+      const matchedIdFromSku = skuRaw ? skuToIdMap.get(skuRaw.toLowerCase()) : undefined;
+      const effectiveKey = validProductsMap.has(dedupeKey)
+        ? dedupeKey
+        : matchedIdFromSku
+        ? matchedIdFromSku.toLowerCase()
+        : dedupeKey;
 
-      // 2. Name Check
-      if (!nameRaw || !nameRaw.trim()) {
-        issues.push({ row: rowNumber, productId: id, field: 'name', type: 'error', message: 'Missing product name' });
+      if (!nameRaw) {
+        issues.push({ row: rowNumber, productId: id, field: 'name', type: 'error', message: 'Missing Product Name' });
         continue;
       }
-      const name = nameRaw.trim();
 
-      // 3. Price Check
-      const price = parseNumber(priceRaw, 0);
-      if (price <= 0) {
+      const variantData = variantDataByPid.get(dedupeKey);
+      const parsedSellingPrice =
+        variantData?.price !== undefined && variantData.price > 0
+          ? variantData.price
+          : getNum('price');
+      if (parsedSellingPrice === undefined || parsedSellingPrice <= 0) {
         issues.push({
           row: rowNumber,
           productId: id,
           field: 'price',
           type: 'error',
-          message: `Invalid price "${priceRaw}" - must be a positive number`,
+          message: `Invalid Selling Price "${priceRaw ?? ''}" - must be a positive number`,
         });
         continue;
       }
+      const price = parsedSellingPrice;
 
-      // 4. Image Check
-      if (!imageRaw || !imageRaw.trim()) {
-        issues.push({
-          row: rowNumber,
-          productId: id,
-          field: 'image',
-          type: 'error',
-          message: 'Missing primary image URL',
-        });
-        continue;
-      }
-      const image = imageRaw.trim();
-      if (!image.startsWith('http://') && !image.startsWith('https://')) {
-        issues.push({
-          row: rowNumber,
-          productId: id,
-          field: 'image',
-          type: 'warning',
-          message: `Primary image URL is not absolute: "${image}"`,
-        });
-      }
-
-      // 5. Duplicate Check & Size Merge (handles size-wise variant rows gracefully)
-      const existingProduct = validProductsMap.get(id);
+      const existingProduct = validProductsMap.get(effectiveKey);
       if (existingProduct) {
         duplicateCount++;
-        // If this row contains a specific size (e.g. from a size-wise exported sheet), merge it
         if (!existingProduct.sizes) existingProduct.sizes = [];
         const extraSizes = parseSizesList(getVal('sizes') || getVal('size'));
         extraSizes.forEach((sz) => {
@@ -320,94 +746,136 @@ export async function parseAndValidateExcel(
             existingProduct.sizes!.push(sz);
           }
         });
-        if (!existingProduct.styleCode && getVal('styleCode')) {
-          existingProduct.styleCode = getVal('styleCode');
-        }
-        if (!existingProduct.skuId && getVal('skuId')) {
-          existingProduct.skuId = getVal('skuId');
-        }
+        if (!existingProduct.styleCode && getVal('styleCode')) existingProduct.styleCode = getVal('styleCode');
+        if (!existingProduct.skuId && skuRaw) existingProduct.skuId = skuRaw;
         issues.push({
           row: rowNumber,
           productId: id,
           field: 'id',
           type: 'warning',
-          message: `Duplicate product ID "${id}" detected. Merged sizes and updated variant attributes.`,
+          message: `Duplicate Product ID/SKU "${id}" detected — merged sizes cleanly instead of duplicating.`,
         });
         continue;
       }
 
-      // Populate product object with Style Code and SKU ID
-      const originalPrice = parseNumber(getVal('originalPrice'), price);
-      const categoryRaw = (getVal('category') || 'girls-coord').toLowerCase().trim();
-      let category = categoryRaw;
-      if (categoryRaw.includes('boy')) category = 'boys-clothing';
-      else if (categoryRaw.includes('dress')) category = 'girls-dresses';
-      else category = 'girls-coord';
+      const categoryRaw = variantData?.category || getVal('category')?.trim() || '';
+      const category = categoryRaw ? deriveCategorySlug(categoryRaw) : 'uncategorized';
+      const subcategory = variantData?.subcategory || getVal('subcategory')?.trim() || '';
+      const color = variantData?.color || getVal('color')?.trim() || '';
+      const brand = getVal('brand')?.trim() || '';
 
-      let discount = getVal('discount');
-      if (!discount && originalPrice > price) {
-        discount = `${Math.round(((originalPrice - price) / originalPrice) * 100)}% OFF`;
+      let image = variantData?.image || imageRaw;
+      if (!image) {
+        image = resolveProductImage(undefined, { id, name: nameRaw, category, color });
+        issues.push({
+          row: rowNumber,
+          productId: id,
+          field: 'image',
+          type: 'warning',
+          message: `Missing Main Image URL — assigned matching local asset "${image}"`,
+        });
+      } else if (isDeadLotusImageUrl(image)) {
+        image = resolveProductImage(image, { id, name: nameRaw, category, color });
+        issues.push({
+          row: rowNumber,
+          productId: id,
+          field: 'image',
+          type: 'warning',
+          message: `Replaced discontinued Lotus iMall URL with local asset "${image}"`,
+        });
       }
 
-      const galleryRaw = getVal('gallery');
-      let gallery = parseList(galleryRaw, ';');
-      if (gallery.length === 0) gallery = [image];
-      else if (!gallery.includes(image)) gallery.unshift(image);
+      const parsedOriginalPrice = variantData?.originalPrice ?? getNum('originalPrice');
+      const originalPrice =
+        parsedOriginalPrice !== undefined && parsedOriginalPrice > 0 ? parsedOriginalPrice : undefined;
+      const validDiscountPct = getValidDiscountPct(price, originalPrice);
+      const discount = validDiscountPct !== null ? `${validDiscountPct}% OFF` : '';
+
+      const styleCode = variantData?.styleCode || getVal('styleCode')?.trim() || generateStyleCode({ id, name: nameRaw });
+      const skuId = variantData?.parentSku || skuRaw || variantData?.variantSku || generateSkuId({ id, color, name: nameRaw });
+
+      const sheetExtraImages = imagesByProductId.get(id) || [];
+      const parsedAdditional = parseList(getVal('additionalImages'), ';');
+      const parsedGallery = parseList(getVal('gallery'), ';');
+      const combinedGallery = Array.from(new Set([...parsedGallery, ...parsedAdditional, ...sheetExtraImages]));
+      let gallery = resolveProductGallery(combinedGallery, { id, name: nameRaw, category, color, image });
+      if (!gallery.includes(image)) gallery.unshift(image);
 
       const keyFeaturesRaw = getVal('keyFeatures');
-      const keyFeatures = keyFeaturesRaw
-        ? parseList(keyFeaturesRaw, ';')
-        : [
-            'Premium soft cotton blend fabric',
-            'Skin-friendly and breathable for all-day comfort',
-            'Modern stylish cut with vibrant long-lasting prints',
-            'Durable reinforced stitching for active kids',
-          ];
+      const keyFeatures = keyFeaturesRaw ? parseList(keyFeaturesRaw, ';') : undefined;
 
-      const sizes = parseSizesList(getVal('sizes') || getVal('size'));
-      const color = getVal('color') || 'Multi-color';
-      const styleCode = getVal('styleCode') || generateStyleCode({ id, name });
-      const skuId = getVal('skuId') || generateSkuId({ id, color, name });
+      const variantSizes = Array.from(variantSizesByPid.get(dedupeKey) || []);
+      const sheet1Sizes = parseSizesList(getVal('sizes') || getVal('size'));
+      const sizes = sortKidSizes(variantSizes.length > 0 ? variantSizes : sheet1Sizes);
+      const fabric = variantData?.fabric || getVal('fabric')?.trim() || '';
+      const ageGroup = variantData?.ageGroup || getVal('ageGroup')?.trim() || '';
+      const allVariantsDisabled =
+        variantData !== undefined &&
+        !variantData.hasActiveRow &&
+        (variantData.lastStatus === 'inactive' || variantData.lastStatus === 'deleted');
+      const statusInfo = allVariantsDisabled
+        ? parseAvailability(variantData?.lastStatus, false)
+        : parseAvailability(getVal('availabilityStatus'), getVal('inStock'));
+      const displayOrder = getNum('displayOrder') ?? validProductsMap.size + 1;
+      const createdDate = getVal('createdDate') ? formatDateCell(getVal('createdDate'), '') : undefined;
+      const lastUpdatedDate = getVal('lastUpdatedDate') ? formatDateCell(getVal('lastUpdatedDate'), todayIso) : undefined;
+      const parsedRating = getNum('rating');
+      const parsedReviewsCount = getNum('reviewsCount');
 
       const product: Product = {
         id,
         styleCode,
         skuId,
-        name,
+        ...(variantData && Object.keys(variantData.variantSkusBySize).length > 0
+          ? { variantSkusBySize: variantData.variantSkusBySize }
+          : {}),
+        name: nameRaw,
+        brand,
         category,
+        subcategory,
         price,
-        originalPrice,
-        discount: discount || '',
-        fabric: getVal('fabric') || 'Premium Soft Cotton Blend',
+        ...(originalPrice !== undefined ? { originalPrice } : {}),
+        discount,
+        fabric,
         color,
-        ageGroup: getVal('ageGroup') || '2–9 Years',
-        productType:
-          getVal('productType') || (category === 'boys-clothing' ? "Boys' Co-Ord Set" : "Girls' Co-Ord Set"),
-        occasion: getVal('occasion') || 'Casual / Party / Outing',
+        ageGroup,
+        productType: subcategory,
+        occasion: getVal('occasion')?.trim() || '',
         sizes,
-        inStock: parseBool(getVal('inStock'), true),
-        isFeatured: parseBool(getVal('isFeatured'), validProductsMap.size < 8),
-        isBestSeller: parseBool(getVal('isBestSeller'), validProductsMap.size % 3 === 0),
-        isNew: parseBool(getVal('isNew'), validProductsMap.size < 12),
-        rating: parseNumber(getVal('rating'), 4.6),
-        reviewsCount: Math.round(parseNumber(getVal('reviewsCount'), 12)),
+        inStock: statusInfo.inStock,
+        isActive: statusInfo.isActive,
+        availabilityStatus: statusInfo.availabilityStatus,
+        displayOrder,
+        ...(createdDate ? { createdDate } : {}),
+        ...(lastUpdatedDate ? { lastUpdatedDate } : {}),
+        isFeatured: parseBool(getVal('isFeatured'), false),
+        isBestSeller: parseBool(getVal('isBestSeller'), false),
+        isNew: parseBool(getVal('isNew'), false),
+        ...(parsedRating !== undefined && parsedRating > 0 ? { rating: parsedRating } : {}),
+        ...(parsedReviewsCount !== undefined && parsedReviewsCount >= 0
+          ? { reviewsCount: Math.round(parsedReviewsCount) }
+          : {}),
         image,
         gallery,
-        description:
-          getVal('description') ||
-          `Authentic ${name} by KILLUS FASHION. Styled with comfortable premium fabric, fine stitching, and vibrant colors. Available on Lotus iMall.`,
-        keyFeatures,
-        careInstructions:
-          getVal('careInstructions') ||
-          'Machine wash gentle cycle, cold water. Wash inside out with like colors. Do not bleach. Tumble dry low.',
-        countryOfOrigin: getVal('countryOfOrigin') || 'India',
-        lotusUrl: getVal('lotusUrl') || LOTUS_BRAND_URL,
+        description: (getVal('description')?.trim() || '').replace(
+          /Available on Lotus iMall\.?/gi,
+          "Direct from Killu's Fashion official store."
+        ),
+        ...(keyFeatures && keyFeatures.length > 0 ? { keyFeatures } : {}),
+        ...(getVal('careInstructions')?.trim() ? { careInstructions: getVal('careInstructions')?.trim() } : {}),
+        ...(getVal('countryOfOrigin')?.trim() ? { countryOfOrigin: getVal('countryOfOrigin')?.trim() } : {}),
+        lotusUrl:
+          getVal('lotusUrl') && !isDeadLotusImageUrl(getVal('lotusUrl'))
+            ? getVal('lotusUrl')?.trim()
+            : `${STORE_CATALOG_PATH}#product/${id}`,
       };
 
-      validProductsMap.set(id, product);
+      validProductsMap.set(dedupeKey, product);
+      if (skuId) skuToIdMap.set(skuId.toLowerCase(), id);
     }
 
     const finalProducts = Array.from(validProductsMap.values());
+    const finalCategories = deriveExcelCategories(finalProducts, explicitCategories);
     const errorCount = issues.filter((i) => i.type === 'error').length;
     const warningCount = issues.filter((i) => i.type === 'warning').length;
 
@@ -420,6 +888,7 @@ export async function parseAndValidateExcel(
       duplicateCount,
       issues,
       products: finalProducts,
+      categories: finalCategories,
       filename,
     };
   } catch (err: any) {
@@ -438,106 +907,210 @@ export async function parseAndValidateExcel(
 }
 
 /**
- * Generates an Excel workbook from products and triggers a browser download.
+ * Matches imported products against existing catalog using Product ID OR SKU.
+ * - Updates matched records without creating duplicates
+ * - Inserts new products cleanly
+ * - Deletes or deactivates products based on Availability Status or syncMode ('merge' | 'replace')
  */
+export function mergeImportedProducts(
+  existingProducts: Product[],
+  importedProducts: Product[],
+  syncMode: 'merge' | 'replace' = 'merge'
+): ExcelMergeReport {
+  const resultList = existingProducts.map((p) => ({ ...p }));
+  const matchedExistingIndices = new Set<number>();
+
+  let insertedCount = 0;
+  let updatedCount = 0;
+  let deactivatedCount = 0;
+  let deletedCount = 0;
+
+  const findExistingIndex = (imp: Product): number => {
+    const byId = resultList.findIndex((p) => p.id.toLowerCase() === imp.id.toLowerCase());
+    if (byId !== -1) return byId;
+    if (imp.skuId) {
+      const skuLower = imp.skuId.toLowerCase();
+      return resultList.findIndex((p) => (p.skuId || '').toLowerCase() === skuLower);
+    }
+    return -1;
+  };
+
+  const toDeleteIds = new Set<string>();
+
+  for (const imp of importedProducts) {
+    const idx = findExistingIndex(imp);
+    if (imp.availabilityStatus === 'Deleted') {
+      if (idx !== -1) {
+        toDeleteIds.add(resultList[idx].id.toLowerCase());
+        deletedCount++;
+      }
+      continue;
+    }
+
+    if (idx !== -1) {
+      matchedExistingIndices.add(idx);
+      const prev = resultList[idx];
+      resultList[idx] = sanitizeProduct({
+        ...prev,
+        ...imp,
+        id: prev.id, // preserve canonical ID even when matched via SKU
+        createdDate: imp.createdDate || prev.createdDate,
+        lastUpdatedDate: imp.lastUpdatedDate || new Date().toISOString().split('T')[0],
+      });
+      if (imp.availabilityStatus === 'Inactive' || imp.isActive === false) {
+        deactivatedCount++;
+      } else {
+        updatedCount++;
+      }
+    } else {
+      resultList.push(sanitizeProduct(imp));
+      matchedExistingIndices.add(resultList.length - 1);
+      if (imp.availabilityStatus === 'Inactive' || imp.isActive === false) {
+        deactivatedCount++;
+      } else {
+        insertedCount++;
+      }
+    }
+  }
+
+  let finalProducts: Product[];
+  if (syncMode === 'replace') {
+    const importedIds = new Set(importedProducts.filter((p) => p.availabilityStatus !== 'Deleted').map((p) => p.id.toLowerCase()));
+    const importedSkus = new Set(importedProducts.filter((p) => p.availabilityStatus !== 'Deleted' && p.skuId).map((p) => p.skuId!.toLowerCase()));
+
+    finalProducts = resultList.filter((p) => {
+      if (toDeleteIds.has(p.id.toLowerCase())) return false;
+      const kept =
+        importedIds.has(p.id.toLowerCase()) ||
+        (p.skuId ? importedSkus.has(p.skuId.toLowerCase()) : false);
+      if (!kept) deletedCount++;
+      return kept;
+    });
+  } else {
+    finalProducts = resultList.filter((p) => !toDeleteIds.has(p.id.toLowerCase()));
+  }
+
+  const unchangedCount = Math.max(0, existingProducts.length - updatedCount - deactivatedCount - (syncMode === 'replace' ? deletedCount : 0));
+
+  finalProducts.sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999));
+
+  return {
+    mergedProducts: finalProducts,
+    insertedCount,
+    updatedCount,
+    deactivatedCount,
+    deletedCount,
+    unchangedCount,
+  };
+}
+
 /**
- * Generates an Excel workbook from products and triggers a browser download.
- * Generates:
- * - Sheet 1: "Killus Catalog (Color-Wise)" - Master catalog with Style Code & SKU ID + All 25 Original Columns
- * - Sheet 2: "Variants (Color & Size-Wise)" - Complete variant SKU Matrix breaking down every Size & Color
+ * Generates a formatted multi-sheet Excel workbook from products and downloads it.
+ * Sheets:
+ * 1. Products (20+ columns including Brand, Subcategory, Display Order, Created/Updated Dates, AutoFilter, INR formats)
+ * 2. Variants (Color & Size-Wise)
+ * 3. Categories
+ * 4. Product Images
  */
-export async function downloadProductsAsExcel(
+export async function buildExcelWorkbook(
   products: Product[],
-  filename = 'killus_fashion_products.xlsx',
   exportType: 'all' | 'catalog' | 'variants' = 'all'
-): Promise<void> {
+): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KILLUS FASHION CMS';
   workbook.created = new Date();
+  const todayIso = new Date().toISOString().split('T')[0];
 
-  // ── SHEET 1: Master Catalog (Color-Wise) ──
+  // ── SHEET 1: Master Products Catalog ──
   if (exportType === 'all' || exportType === 'catalog') {
     const worksheet = workbook.addWorksheet('Killus Catalog (Color-Wise)', {
       views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }],
     });
 
     worksheet.columns = [
-      { header: 'Style Code', key: 'styleCode', width: 20 },
-      { header: 'SKU ID', key: 'skuId', width: 24 },
       { header: 'Product ID', key: 'id', width: 18 },
-      { header: 'Product Name', key: 'name', width: 45 },
+      { header: 'Style Code', key: 'styleCode', width: 20 },
+      { header: 'SKU', key: 'skuId', width: 24 },
+      { header: 'Product Name', key: 'name', width: 46 },
+      { header: 'Brand', key: 'brand', width: 18 },
       { header: 'Category', key: 'category', width: 18 },
-      { header: 'Product Type', key: 'productType', width: 22 },
-      { header: 'Current Price (INR)', key: 'price', width: 18 },
-      { header: 'Original Price (INR)', key: 'originalPrice', width: 18 },
-      { header: 'Discount', key: 'discount', width: 14 },
+      { header: 'Subcategory', key: 'subcategory', width: 26 },
+      { header: 'Product Description', key: 'description', width: 52 },
+      { header: 'Main Image Path', key: 'image', width: 42 },
+      { header: 'Additional Image Paths', key: 'additionalImages', width: 52 },
+      { header: 'Product Gallery Paths', key: 'gallery', width: 56 },
+      { header: 'Original Price', key: 'originalPrice', width: 16 },
+      { header: 'Selling Price', key: 'price', width: 16 },
+      { header: 'Discount Percentage', key: 'discount', width: 20 },
+      { header: 'Available Sizes', key: 'sizes', width: 32 },
+      { header: 'Available Colors', key: 'color', width: 22 },
+      { header: 'Product Details URL', key: 'lotusUrl', width: 42 },
+      { header: 'Availability Status', key: 'availabilityStatus', width: 19 },
+      { header: 'Featured Product', key: 'isFeatured', width: 17 },
+      { header: 'Display Order', key: 'displayOrder', width: 15 },
+      { header: 'Created Date', key: 'createdDate', width: 15 },
+      { header: 'Last Updated Date', key: 'lastUpdatedDate', width: 18 },
       { header: 'Fabric', key: 'fabric', width: 24 },
-      { header: 'Color', key: 'color', width: 20 },
       { header: 'Age Group', key: 'ageGroup', width: 16 },
       { header: 'Occasion', key: 'occasion', width: 22 },
-      { header: 'Sizes', key: 'sizes', width: 32 },
-      { header: 'In Stock', key: 'inStock', width: 12 },
-      { header: 'Is Featured', key: 'isFeatured', width: 14 },
-      { header: 'Is Best Seller', key: 'isBestSeller', width: 14 },
+      { header: 'Is Best Seller', key: 'isBestSeller', width: 15 },
       { header: 'Is New', key: 'isNew', width: 12 },
       { header: 'Rating', key: 'rating', width: 12 },
-      { header: 'Reviews Count', key: 'reviewsCount', width: 14 },
-      { header: 'Primary Image URL', key: 'image', width: 40 },
-      { header: 'Gallery Image URLs (Semicolon Separated)', key: 'gallery', width: 45 },
-      { header: 'Description', key: 'description', width: 50 },
-      { header: 'Key Features (Semicolon Separated)', key: 'keyFeatures', width: 45 },
-      { header: 'Care Instructions', key: 'careInstructions', width: 35 },
+      { header: 'Reviews Count', key: 'reviewsCount', width: 15 },
+      { header: 'Key Features', key: 'keyFeatures', width: 46 },
+      { header: 'Care Instructions', key: 'careInstructions', width: 36 },
       { header: 'Country of Origin', key: 'countryOfOrigin', width: 18 },
-      { header: 'Canonical Lotus URL', key: 'lotusUrl', width: 45 },
     ];
 
-    // Header row styling
     const headerRow = worksheet.getRow(1);
     headerRow.height = 32;
     headerRow.eachCell((cell) => {
       cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF120E24' },
-      };
-      cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      cell.border = {
-        bottom: { style: 'medium', color: { argb: 'FFE11D48' } },
-      };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF120E24' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = { bottom: { style: 'medium', color: { argb: 'FFE11D48' } } };
     });
 
     products.forEach((p, index) => {
-      const styleCode = generateStyleCode(p);
-      const skuId = generateSkuId(p);
+      const originalPrice = p.originalPrice;
+      const validDiscountPct = getValidDiscountPct(p.price, originalPrice);
+      const computedDiscount = validDiscountPct !== null ? `${validDiscountPct}% OFF` : '';
+      const availStatus: AvailabilityStatus =
+        p.availabilityStatus || (p.isActive === false ? 'Inactive' : p.inStock ? 'Active' : 'Out of Stock');
+
       const row = worksheet.addRow({
-        styleCode,
-        skuId,
         id: p.id,
+        styleCode: generateStyleCode(p),
+        skuId: generateSkuId(p),
         name: p.name,
+        brand: p.brand || '',
         category: p.category,
-        productType: p.productType,
+        subcategory: p.subcategory || '',
+        description: p.description || '',
+        image: p.image,
+        additionalImages: (p.gallery || []).filter((u) => u && u !== p.image).join(' ; '),
+        gallery: (p.gallery || [p.image]).join(' ; '),
+        originalPrice: originalPrice ?? null,
         price: p.price,
-        originalPrice: p.originalPrice || p.price,
-        discount: p.discount || '',
-        fabric: p.fabric,
-        color: p.color,
-        ageGroup: p.ageGroup,
-        occasion: p.occasion,
+        discount: computedDiscount,
         sizes: (p.sizes || []).join(', '),
-        inStock: p.inStock ? 'TRUE' : 'FALSE',
+        color: p.color || '',
+        lotusUrl: p.lotusUrl || `${STORE_CATALOG_PATH}#product/${p.id}`,
+        availabilityStatus: availStatus,
         isFeatured: p.isFeatured ? 'TRUE' : 'FALSE',
+        displayOrder: p.displayOrder ?? index + 1,
+        createdDate: p.createdDate || '',
+        lastUpdatedDate: p.lastUpdatedDate || todayIso,
+        fabric: p.fabric || '',
+        ageGroup: p.ageGroup || '',
+        occasion: p.occasion || '',
         isBestSeller: p.isBestSeller ? 'TRUE' : 'FALSE',
         isNew: p.isNew ? 'TRUE' : 'FALSE',
-        rating: p.rating || 4.6,
-        reviewsCount: p.reviewsCount || 12,
-        image: p.image,
-        gallery: (p.gallery || []).join(' ; '),
-        description: p.description,
+        rating: p.rating ?? null,
+        reviewsCount: p.reviewsCount ?? null,
         keyFeatures: (p.keyFeatures || []).join(' ; '),
         careInstructions: p.careInstructions || '',
-        countryOfOrigin: p.countryOfOrigin || 'India',
-        lotusUrl: p.lotusUrl || '',
+        countryOfOrigin: p.countryOfOrigin || '',
       });
 
       row.height = 24;
@@ -555,14 +1128,16 @@ export async function downloadProductsAsExcel(
           right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
         };
 
-        if ([1, 2, 3, 5, 6, 9, 12, 15, 16, 17, 18, 26].includes(colNumber)) {
-          cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        }
-        if ([7, 8, 19, 20].includes(colNumber)) {
+        if ([12, 13].includes(colNumber)) {
+          cell.numFmt = '₹#,##0';
           cell.alignment = { vertical: 'middle', horizontal: 'right' };
+        } else if ([1, 2, 3, 5, 6, 14, 18, 19, 20, 21, 22, 24, 26, 27, 28, 29, 32].includes(colNumber)) {
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
         }
       });
     });
+
+    worksheet.autoFilter = `A1:${colNumberToLetter(worksheet.columnCount)}${Math.max(2, products.length + 1)}`;
   }
 
   // ── SHEET 2: Color & Size Variants (SKU Matrix) ──
@@ -581,57 +1156,55 @@ export async function downloadProductsAsExcel(
       { header: 'Size', key: 'size', width: 14 },
       { header: 'Age Group', key: 'ageGroup', width: 16 },
       { header: 'Category', key: 'category', width: 18 },
-      { header: 'Product Type', key: 'productType', width: 22 },
-      { header: 'Current Price (INR)', key: 'price', width: 18 },
-      { header: 'Original Price (INR)', key: 'originalPrice', width: 18 },
+      { header: 'Subcategory', key: 'subcategory', width: 24 },
+      { header: 'Selling Price', key: 'price', width: 16 },
+      { header: 'Original Price', key: 'originalPrice', width: 16 },
       { header: 'Discount', key: 'discount', width: 14 },
-      { header: 'In Stock', key: 'inStock', width: 12 },
+      { header: 'Availability Status', key: 'availabilityStatus', width: 18 },
       { header: 'Fabric', key: 'fabric', width: 24 },
-      { header: 'Primary Image URL', key: 'image', width: 40 },
-      { header: 'Canonical Lotus URL', key: 'lotusUrl', width: 45 },
+      { header: 'Main Image Path', key: 'image', width: 42 },
+      { header: 'Product Details URL', key: 'lotusUrl', width: 42 },
     ];
 
     const vHeaderRow = variantSheet.getRow(1);
     vHeaderRow.height = 32;
     vHeaderRow.eachCell((cell) => {
       cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF065F46' }, // Forest emerald theme for variant matrix
-      };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
       cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      cell.border = {
-        bottom: { style: 'medium', color: { argb: 'FF10B981' } },
-      };
+      cell.border = { bottom: { style: 'medium', color: { argb: 'FF10B981' } } };
     });
 
     let rowIndex = 0;
     products.forEach((p) => {
       const styleCode = generateStyleCode(p);
       const parentSku = generateSkuId(p);
-      const sizes = p.sizes && p.sizes.length > 0 ? p.sizes : ['Standard'];
+      const sizes = p.sizes && p.sizes.length > 0 ? p.sizes : [''];
+      const validDiscountPct = getValidDiscountPct(p.price, p.originalPrice);
+      const computedDiscount = validDiscountPct !== null ? `${validDiscountPct}% OFF` : '';
+      const availStatus: AvailabilityStatus =
+        p.availabilityStatus || (p.isActive === false ? 'Inactive' : p.inStock ? 'Active' : 'Out of Stock');
 
       sizes.forEach((sz) => {
-        const variantSku = generateSkuId(p, sz);
+        const variantSku = generateSkuId(p, sz || undefined);
         const row = variantSheet.addRow({
           variantSku,
           styleCode,
           parentSku,
           id: p.id,
           name: p.name,
-          color: p.color,
+          color: p.color || '',
           size: sz,
-          ageGroup: p.ageGroup,
+          ageGroup: p.ageGroup || '',
           category: p.category,
-          productType: p.productType,
+          subcategory: p.subcategory || '',
           price: p.price,
-          originalPrice: p.originalPrice || p.price,
-          discount: p.discount || '',
-          inStock: p.inStock ? 'TRUE' : 'FALSE',
-          fabric: p.fabric,
+          originalPrice: p.originalPrice ?? null,
+          discount: computedDiscount,
+          availabilityStatus: availStatus,
+          fabric: p.fabric || '',
           image: p.image,
-          lotusUrl: p.lotusUrl || '',
+          lotusUrl: p.lotusUrl || `${STORE_CATALOG_PATH}#product/${p.id}`,
         });
 
         row.height = 22;
@@ -639,28 +1212,140 @@ export async function downloadProductsAsExcel(
         row.eachCell((cell, colNumber) => {
           cell.font = { name: 'Calibri', size: 10 };
           cell.alignment = { vertical: 'middle' };
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: isEven ? 'FFFFFFFF' : 'FFF0FDF4' },
-          };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isEven ? 'FFFFFFFF' : 'FFF0FDF4' } };
           cell.border = {
             bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
             right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
           };
-
-          if ([1, 2, 3, 4, 6, 7, 8, 9, 10, 13, 14].includes(colNumber)) {
-            cell.alignment = { vertical: 'middle', horizontal: 'center' };
-          }
           if ([11, 12].includes(colNumber)) {
+            cell.numFmt = '₹#,##0';
             cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          } else if ([1, 2, 3, 4, 6, 7, 8, 9, 13, 14].includes(colNumber)) {
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
           }
         });
         rowIndex++;
       });
     });
+
+    variantSheet.autoFilter = `A1:${colNumberToLetter(variantSheet.columnCount)}${Math.max(2, rowIndex + 1)}`;
   }
 
+  // ── SHEET 3: Categories Summary ──
+  if (exportType === 'all') {
+    const catSheet = workbook.addWorksheet('Categories', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }],
+    });
+    catSheet.columns = [
+      { header: 'Category ID', key: 'categoryId', width: 22 },
+      { header: 'Category Name', key: 'categoryName', width: 26 },
+      { header: 'Subcategories', key: 'subcategories', width: 52 },
+      { header: 'Total Products', key: 'totalProducts', width: 16 },
+      { header: 'Active Products', key: 'activeProducts', width: 16 },
+      { header: 'Featured Count', key: 'featuredCount', width: 16 },
+      { header: 'Min Price', key: 'minPrice', width: 14 },
+      { header: 'Max Price', key: 'maxPrice', width: 14 },
+    ];
+    const ch = catSheet.getRow(1);
+    ch.height = 30;
+    ch.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF312E81' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    const catStats = new Map<string, Product[]>();
+    products.forEach((p) => {
+      const c = p.category || 'uncategorized';
+      if (!catStats.has(c)) catStats.set(c, []);
+      catStats.get(c)!.push(p);
+    });
+
+    Array.from(catStats.entries()).forEach(([catId, items], idx) => {
+      const subs = Array.from(new Set(items.map((i) => (i.subcategory || '').trim()).filter(Boolean)));
+      const activeCount = items.filter((i) => i.isActive !== false && i.availabilityStatus !== 'Inactive').length;
+      const featuredCount = items.filter((i) => i.isFeatured).length;
+      const prices = items.map((i) => i.price);
+
+      const row = catSheet.addRow({
+        categoryId: catId,
+        categoryName: formatCategoryDisplayName(catId),
+        subcategories: subs.join(' ; '),
+        totalProducts: items.length,
+        activeProducts: activeCount,
+        featuredCount,
+        minPrice: Math.min(...prices),
+        maxPrice: Math.max(...prices),
+      });
+      row.height = 24;
+      row.eachCell((cell, colNumber) => {
+        cell.font = { name: 'Calibri', size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx % 2 === 0 ? 'FFFFFFFF' : 'FFF5F3FF' } };
+        if ([7, 8].includes(colNumber)) {
+          cell.numFmt = '₹#,##0';
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+        } else if ([1, 4, 5, 6].includes(colNumber)) {
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        }
+      });
+    });
+
+    catSheet.autoFilter = `A1:H${Math.max(2, catStats.size + 1)}`;
+
+    // ── SHEET 4: Product Images ──
+    const imgSheet = workbook.addWorksheet('Product Images', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }],
+    });
+    imgSheet.columns = [
+      { header: 'Product ID', key: 'id', width: 18 },
+      { header: 'SKU', key: 'skuId', width: 24 },
+      { header: 'Product Name', key: 'name', width: 44 },
+      { header: 'Image Order', key: 'imageOrder', width: 14 },
+      { header: 'Image Role', key: 'role', width: 16 },
+      { header: 'Image Path', key: 'url', width: 48 },
+    ];
+    const ih = imgSheet.getRow(1);
+    ih.height = 30;
+    ih.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF7C2D12' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    let imgRowCount = 0;
+    products.forEach((p) => {
+      const sku = generateSkuId(p);
+      const urls = Array.from(new Set([p.image, ...(p.gallery || [])].filter(Boolean)));
+      urls.forEach((url, orderIdx) => {
+        const row = imgSheet.addRow({
+          id: p.id,
+          skuId: sku,
+          name: p.name,
+          imageOrder: orderIdx + 1,
+          role: orderIdx === 0 ? 'Main' : 'Gallery',
+          url,
+        });
+        row.height = 22;
+        row.eachCell((cell, colNumber) => {
+          cell.font = { name: 'Calibri', size: 10 };
+          if ([1, 2, 4, 5].includes(colNumber)) cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        });
+        imgRowCount++;
+      });
+    });
+
+    imgSheet.autoFilter = `A1:F${Math.max(2, imgRowCount + 1)}`;
+  }
+
+  return workbook;
+}
+
+export async function downloadProductsAsExcel(
+  products: Product[],
+  filename = 'killus_fashion_products.xlsx',
+  exportType: 'all' | 'catalog' | 'variants' = 'all'
+): Promise<void> {
+  const workbook = await buildExcelWorkbook(products, exportType);
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -676,7 +1361,7 @@ export async function downloadProductsAsExcel(
 }
 
 /**
- * Generates and downloads a Blank Excel Template with pre-formatted headers and sample rows.
+ * Generates and downloads a Blank Excel Template with all 20+ formatted headers & sample rows.
  */
 export async function downloadBlankTemplateExcel(
   filename = 'killus_fashion_blank_template.xlsx'
@@ -684,339 +1369,137 @@ export async function downloadBlankTemplateExcel(
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'KILLUS FASHION CMS';
   workbook.created = new Date();
+  const todayIso = new Date().toISOString().split('T')[0];
 
-  // ── SHEET 1: Master Catalog Template ──
   const catalogSheet = workbook.addWorksheet('Killus Catalog Template', {
     views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }],
   });
 
   catalogSheet.columns = [
-    { header: 'Style Code', key: 'styleCode', width: 20 },
-    { header: 'SKU ID', key: 'skuId', width: 24 },
     { header: 'Product ID *', key: 'id', width: 18 },
-    { header: 'Product Name *', key: 'name', width: 45 },
+    { header: 'Style Code', key: 'styleCode', width: 20 },
+    { header: 'SKU', key: 'skuId', width: 24 },
+    { header: 'Product Name *', key: 'name', width: 46 },
+    { header: 'Brand', key: 'brand', width: 18 },
     { header: 'Category', key: 'category', width: 18 },
-    { header: 'Product Type', key: 'productType', width: 22 },
-    { header: 'Current Price (INR) *', key: 'price', width: 20 },
-    { header: 'Original Price (INR)', key: 'originalPrice', width: 20 },
-    { header: 'Discount', key: 'discount', width: 14 },
+    { header: 'Subcategory', key: 'subcategory', width: 26 },
+    { header: 'Product Description', key: 'description', width: 52 },
+    { header: 'Main Image Path *', key: 'image', width: 42 },
+    { header: 'Additional Image Paths', key: 'additionalImages', width: 48 },
+    { header: 'Product Gallery Paths', key: 'gallery', width: 52 },
+    { header: 'Original Price', key: 'originalPrice', width: 16 },
+    { header: 'Selling Price *', key: 'price', width: 16 },
+    { header: 'Discount Percentage', key: 'discount', width: 20 },
+    { header: 'Available Sizes', key: 'sizes', width: 32 },
+    { header: 'Available Colors', key: 'color', width: 22 },
+    { header: 'Product Details URL', key: 'lotusUrl', width: 42 },
+    { header: 'Availability Status', key: 'availabilityStatus', width: 20 },
+    { header: 'Featured Product', key: 'isFeatured', width: 17 },
+    { header: 'Display Order', key: 'displayOrder', width: 15 },
+    { header: 'Created Date', key: 'createdDate', width: 15 },
+    { header: 'Last Updated Date', key: 'lastUpdatedDate', width: 18 },
     { header: 'Fabric', key: 'fabric', width: 24 },
-    { header: 'Color', key: 'color', width: 20 },
     { header: 'Age Group', key: 'ageGroup', width: 16 },
     { header: 'Occasion', key: 'occasion', width: 22 },
-    { header: 'Sizes (Comma Separated)', key: 'sizes', width: 32 },
-    { header: 'In Stock (TRUE/FALSE)', key: 'inStock', width: 20 },
-    { header: 'Is Featured (TRUE/FALSE)', key: 'isFeatured', width: 22 },
-    { header: 'Is Best Seller (TRUE/FALSE)', key: 'isBestSeller', width: 24 },
-    { header: 'Is New (TRUE/FALSE)', key: 'isNew', width: 18 },
-    { header: 'Rating (1 to 5)', key: 'rating', width: 16 },
-    { header: 'Reviews Count', key: 'reviewsCount', width: 16 },
-    { header: 'Primary Image URL *', key: 'image', width: 45 },
-    { header: 'Gallery Image URLs (Semicolon Separated)', key: 'gallery', width: 50 },
-    { header: 'Description', key: 'description', width: 50 },
-    { header: 'Key Features (Semicolon Separated)', key: 'keyFeatures', width: 45 },
-    { header: 'Care Instructions', key: 'careInstructions', width: 35 },
-    { header: 'Country of Origin', key: 'countryOfOrigin', width: 18 },
-    { header: 'Canonical Lotus URL', key: 'lotusUrl', width: 45 },
   ];
 
   const cHeaderRow = catalogSheet.getRow(1);
   cHeaderRow.height = 34;
   cHeaderRow.eachCell((cell) => {
     cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF120E24' },
-    };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF120E24' } };
     cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    cell.border = {
-      bottom: { style: 'medium', color: { argb: 'FFE11D48' } },
-      right: { style: 'thin', color: { argb: 'FF2D2252' } },
-    };
+    cell.border = { bottom: { style: 'medium', color: { argb: 'FFE11D48' } } };
   });
 
-  const sampleProducts = [
+  const sampleRows = [
     {
+      id: 'lotus-1001',
       styleCode: 'KF-STYLE-1001',
       skuId: 'KF-1001-BLA',
-      id: 'lotus-1001',
       name: 'Boys Mandarin Collar Cotton Casual Shirt (Sample)',
+      brand: 'KILLUS FASHION',
       category: 'boys-clothing',
-      productType: 'Shirts',
-      price: 299,
-      originalPrice: 599,
-      discount: '50% OFF',
-      fabric: '100% Combed Cotton',
-      color: 'Black',
-      ageGroup: '2-8 Years',
-      occasion: 'Casual Wear',
-      sizes: '2-3Y, 3-4Y, 4-5Y, 5-6Y',
-      inStock: 'TRUE',
-      isFeatured: 'TRUE',
-      isBestSeller: 'TRUE',
-      isNew: 'FALSE',
-      rating: 4.8,
-      reviewsCount: 35,
-      image: 'https://img.lotusimall.com/Sample/shirt_front.jpg',
-      gallery: 'https://img.lotusimall.com/Sample/shirt_front.jpg ; https://img.lotusimall.com/Sample/shirt_back.jpg',
+      subcategory: "Boys' Mandarin Collar Sets",
       description: 'Ultra-soft combed cotton shirt tailored for kids with modern mandarin collar.',
-      keyFeatures: '100% Breathable cotton ; Anti-pilling finish ; Easy machine wash',
-      careInstructions: 'Machine wash cold with like colors. Do not bleach.',
-      countryOfOrigin: 'India',
-      lotusUrl: 'https://lotusimall.com/Products/sample-shirt',
+      image: '/assets/products/kf-3618382-bla-bei/main.jpg',
+      additionalImages: '/assets/products/kf-3618382-bla-bei/gallery-2.jpg ; /assets/products/kf-3618382-bla-bei/gallery-3.jpg',
+      gallery: '/assets/products/kf-3618382-bla-bei/main.jpg ; /assets/products/kf-3618382-bla-bei/gallery-2.jpg ; /assets/products/kf-3618382-bla-bei/gallery-3.jpg',
+      originalPrice: 599,
+      price: 299,
+      discount: '50% OFF',
+      sizes: '2-3Y, 3-4Y, 4-5Y, 5-6Y',
+      color: 'Black & Beige',
+      lotusUrl: '/Brands/killus-fashion#product/lotus-1001',
+      availabilityStatus: 'Active',
+      isFeatured: 'TRUE',
+      displayOrder: 1,
+      createdDate: todayIso,
+      lastUpdatedDate: todayIso,
+      fabric: '100% Combed Cotton',
+      ageGroup: '2–8 Years',
+      occasion: 'Casual / Party Wear',
     },
     {
+      id: 'lotus-1002',
       styleCode: 'KF-STYLE-1002',
       skuId: 'KF-1002-PIN',
-      id: 'lotus-1002',
       name: 'Girls Floral Print Rayon Co-Ord Set (Sample)',
+      brand: 'KILLUS FASHION',
       category: 'girls-coord',
-      productType: 'Co-Ord Sets',
-      price: 399,
+      subcategory: "Girls' Floral Co-Ords",
+      description: 'Elegant two-piece coordinated set with top and bottom elasticated skirt.',
+      image: '/assets/products/kf-3638343-pin-flo/main.jpg',
+      additionalImages: '/assets/products/kf-3638343-pin-flo/gallery-2.jpg',
+      gallery: '/assets/products/kf-3638343-pin-flo/main.jpg ; /assets/products/kf-3638343-pin-flo/gallery-2.jpg',
       originalPrice: 799,
+      price: 399,
       discount: '50% OFF',
-      fabric: 'Rayon Viscose Blend',
-      color: 'Pink',
-      ageGroup: '3-9 Years',
-      occasion: 'Party / Festive',
       sizes: '3-4Y, 4-5Y, 5-6Y, 6-7Y',
-      inStock: 'TRUE',
+      color: 'Pink',
+      lotusUrl: '/Brands/killus-fashion#product/lotus-1002',
+      availabilityStatus: 'Active',
       isFeatured: 'FALSE',
-      isBestSeller: 'TRUE',
-      isNew: 'TRUE',
-      rating: 4.9,
-      reviewsCount: 52,
-      image: 'https://img.lotusimall.com/Sample/coord_front.jpg',
-      gallery: 'https://img.lotusimall.com/Sample/coord_front.jpg ; https://img.lotusimall.com/Sample/coord_zoom.jpg',
-      description: 'Elegant two-piece coordinated set with top and bottom elasticated trousers.',
-      keyFeatures: 'Ultra soft breathable rayon ; Non-scratchy stitching ; Premium floral print',
-      careInstructions: 'Gentle hand wash recommended. Warm iron inside out.',
-      countryOfOrigin: 'India',
-      lotusUrl: 'https://lotusimall.com/Products/sample-coord',
+      displayOrder: 2,
+      createdDate: todayIso,
+      lastUpdatedDate: todayIso,
+      fabric: 'Rayon Viscose Blend',
+      ageGroup: '3–9 Years',
+      occasion: 'Party / Festive',
     },
   ];
 
-  sampleProducts.forEach((p, idx) => {
+  sampleRows.forEach((p, idx) => {
     const row = catalogSheet.addRow(p);
     row.height = 24;
     row.eachCell((cell, colNumber) => {
       cell.font = { name: 'Calibri', size: 10, italic: true };
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: idx === 0 ? 'FFFFFBEB' : 'FFFDF2F8' },
-      };
-      cell.border = {
-        bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-        right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-      };
-      if ([1, 2, 3, 5, 6, 9, 12, 15, 16, 17, 18, 26].includes(colNumber)) {
-        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      }
-      if ([7, 8, 19, 20].includes(colNumber)) {
-        cell.alignment = { vertical: 'middle', horizontal: 'right' };
-      }
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx === 0 ? 'FFFFFBEB' : 'FFFDF2F8' } };
+      if ([12, 13].includes(colNumber)) cell.numFmt = '₹#,##0';
     });
   });
 
-  // 15 empty rows for user input
-  for (let i = 0; i < 15; i++) {
-    const emptyRow = catalogSheet.addRow({});
-    emptyRow.height = 22;
-    emptyRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      cell.font = { name: 'Calibri', size: 10 };
-      cell.border = {
-        bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-        right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-      };
-      if ([1, 2, 3, 5, 6, 9, 12, 15, 16, 17, 18, 26].includes(colNumber)) {
-        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      }
-      if ([7, 8, 19, 20].includes(colNumber)) {
-        cell.alignment = { vertical: 'middle', horizontal: 'right' };
-      }
-    });
-  }
+  for (let i = 0; i < 15; i++) catalogSheet.addRow({});
+  catalogSheet.autoFilter = 'A1:Y18';
 
-  // ── SHEET 2: Variants Template ──
-  const variantSheet = workbook.addWorksheet('Variants (Size & Color Matrix)', {
-    views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }],
-  });
-
-  variantSheet.columns = [
-    { header: 'Variant SKU ID', key: 'variantSku', width: 28 },
-    { header: 'Style Code', key: 'styleCode', width: 20 },
-    { header: 'Parent SKU', key: 'parentSku', width: 22 },
-    { header: 'Product ID *', key: 'id', width: 18 },
-    { header: 'Product Name', key: 'name', width: 45 },
-    { header: 'Color', key: 'color', width: 20 },
-    { header: 'Size', key: 'size', width: 14 },
-    { header: 'Age Group', key: 'ageGroup', width: 16 },
-    { header: 'Category', key: 'category', width: 18 },
-    { header: 'Product Type', key: 'productType', width: 22 },
-    { header: 'Current Price (INR)', key: 'price', width: 18 },
-    { header: 'Original Price (INR)', key: 'originalPrice', width: 18 },
-    { header: 'In Stock', key: 'inStock', width: 12 },
-    { header: 'Fabric', key: 'fabric', width: 24 },
-    { header: 'Primary Image URL', key: 'image', width: 40 },
-    { header: 'Canonical Lotus URL', key: 'lotusUrl', width: 45 },
-  ];
-
-  const vHeaderRow = variantSheet.getRow(1);
-  vHeaderRow.height = 34;
-  vHeaderRow.eachCell((cell) => {
-    cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF065F46' },
-    };
-    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    cell.border = {
-      bottom: { style: 'medium', color: { argb: 'FF10B981' } },
-      right: { style: 'thin', color: { argb: 'FF047857' } },
-    };
-  });
-
-  const sampleVariants = [
-    {
-      variantSku: 'KF-1001-BLA-2-3Y',
-      styleCode: 'KF-STYLE-1001',
-      parentSku: 'KF-1001-BLA',
-      id: 'lotus-1001',
-      name: 'Boys Mandarin Collar Cotton Casual Shirt',
-      color: 'Black',
-      size: '2-3Y',
-      ageGroup: '2-8 Years',
-      category: 'boys-clothing',
-      productType: 'Shirts',
-      price: 299,
-      originalPrice: 599,
-      inStock: 'TRUE',
-      fabric: '100% Combed Cotton',
-      image: 'https://img.lotusimall.com/Sample/shirt_front.jpg',
-      lotusUrl: 'https://lotusimall.com/Products/sample-shirt',
-    },
-    {
-      variantSku: 'KF-1001-BLA-3-4Y',
-      styleCode: 'KF-STYLE-1001',
-      parentSku: 'KF-1001-BLA',
-      id: 'lotus-1001',
-      name: 'Boys Mandarin Collar Cotton Casual Shirt',
-      color: 'Black',
-      size: '3-4Y',
-      ageGroup: '2-8 Years',
-      category: 'boys-clothing',
-      productType: 'Shirts',
-      price: 299,
-      originalPrice: 599,
-      inStock: 'TRUE',
-      fabric: '100% Combed Cotton',
-      image: 'https://img.lotusimall.com/Sample/shirt_front.jpg',
-      lotusUrl: 'https://lotusimall.com/Products/sample-shirt',
-    },
-    {
-      variantSku: 'KF-1002-PIN-3-4Y',
-      styleCode: 'KF-STYLE-1002',
-      parentSku: 'KF-1002-PIN',
-      id: 'lotus-1002',
-      name: 'Girls Floral Print Rayon Co-Ord Set',
-      color: 'Pink',
-      size: '3-4Y',
-      ageGroup: '3-9 Years',
-      category: 'girls-coord',
-      productType: 'Co-Ord Sets',
-      price: 399,
-      originalPrice: 799,
-      inStock: 'TRUE',
-      fabric: 'Rayon Viscose Blend',
-      image: 'https://img.lotusimall.com/Sample/coord_front.jpg',
-      lotusUrl: 'https://lotusimall.com/Products/sample-coord',
-    },
-  ];
-
-  sampleVariants.forEach((v) => {
-    const row = variantSheet.addRow(v);
-    row.height = 22;
-    row.eachCell((cell, colNumber) => {
-      cell.font = { name: 'Calibri', size: 10, italic: true };
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFF0FDF4' },
-      };
-      cell.border = {
-        bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-        right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-      };
-      if ([1, 2, 3, 4, 6, 7, 8, 9, 10, 13].includes(colNumber)) {
-        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      }
-      if ([11, 12].includes(colNumber)) {
-        cell.alignment = { vertical: 'middle', horizontal: 'right' };
-      }
-    });
-  });
-
-  // ── SHEET 3: Instructions & Schema ──
-  const guideSheet = workbook.addWorksheet('Instructions & Schema', {
-    views: [{ state: 'normal' }],
-  });
-
+  const guideSheet = workbook.addWorksheet('Instructions & Schema');
   guideSheet.columns = [
-    { header: 'Field / Column', key: 'field', width: 25 },
-    { header: 'Is Required?', key: 'required', width: 16 },
+    { header: 'Field / Column', key: 'field', width: 26 },
+    { header: 'Required?', key: 'required', width: 16 },
     { header: 'Rules & Format Guidance', key: 'guidance', width: 65 },
     { header: 'Example Value', key: 'example', width: 35 },
   ];
-
-  const gHeader = guideSheet.getRow(1);
-  gHeader.height = 30;
-  gHeader.eachCell((cell) => {
-    cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF1E293B' },
-    };
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+  guideSheet.getRow(1).eachCell((c) => {
+    c.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
   });
-
-  const guidelines = [
-    { field: 'Product ID', required: 'REQUIRED (YES)', guidance: 'Stable unique ID (e.g. lotus-3618382 or your own SKU). Used to prevent duplicates.', example: 'lotus-3618382 or KF-PROD-01' },
-    { field: 'Product Name', required: 'REQUIRED (YES)', guidance: 'Full display title shown on listing cards and details modal.', example: 'Boys Ribbed Mandarin Collar Shirt' },
-    { field: 'Current Price (INR)', required: 'REQUIRED (YES)', guidance: 'Selling price in Indian Rupees (numbers only).', example: '299' },
-    { field: 'Primary Image URL', required: 'REQUIRED (YES)', guidance: 'Direct web link (https://) to the main catalog image.', example: 'https://img.lotusimall.com/image.jpg' },
-    { field: 'Style Code', required: 'OPTIONAL', guidance: 'Design / collection identifier. Auto-generated if omitted.', example: 'KF-STYLE-3618382' },
-    { field: 'SKU ID', required: 'OPTIONAL', guidance: 'Unique Stock Keeping Unit. Auto-generated if omitted.', example: 'KF-3618382-BLA' },
-    { field: 'Sizes', required: 'OPTIONAL', guidance: 'Comma-separated sizes (e.g. 2-3Y, 3-4Y, 4-5Y, 5-6Y).', example: '2-3Y, 3-4Y, 4-5Y, 5-6Y' },
-    { field: 'Gallery Image URLs', required: 'OPTIONAL', guidance: 'Semicolon-separated URLs (url1 ; url2 ; url3) for photoshoots.', example: 'url1 ; url2 ; url3' },
-    { field: 'Key Features', required: 'OPTIONAL', guidance: 'Semicolon-separated bullet points for product features.', example: '100% Cotton ; Bio-washed ; Soft touch' },
-    { field: 'Category', required: 'OPTIONAL', guidance: 'Filter category: boys-clothing, girls-coord, girls-dresses, baby-wear.', example: 'boys-clothing' },
-    { field: 'In Stock', required: 'OPTIONAL', guidance: 'TRUE or FALSE (default is TRUE).', example: 'TRUE' },
-  ];
-
-  guidelines.forEach((g) => {
-    const row = guideSheet.addRow(g);
-    row.height = 24;
-    row.eachCell((cell, colNumber) => {
-      cell.font = { name: 'Calibri', size: 10 };
-      cell.border = {
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-      };
-      if (colNumber === 2) {
-        cell.font = {
-          name: 'Calibri',
-          size: 10,
-          bold: true,
-          color: { argb: g.required.includes('REQUIRED') ? 'FFE11D48' : 'FF64748B' },
-        };
-        cell.alignment = { horizontal: 'center' };
-      }
-    });
-  });
+  [
+    { field: 'Product ID / SKU', required: 'YES', guidance: 'Matched cleanly during re-import to prevent duplicates.', example: 'lotus-3618382 / KF-3618382-BLA' },
+    { field: 'Availability Status', required: 'NO', guidance: 'Use Active, Out of Stock, Inactive (hides from store), or Deleted (removes product).', example: 'Active / Inactive / Deleted' },
+    { field: 'Display Order', required: 'NO', guidance: 'Numeric sort position (1 renders first on Featured sort).', example: '1' },
+    { field: 'Selling Price / Original Price', required: 'YES', guidance: 'Numbers in INR (auto-formatted as ₹#,##0).', example: '280' },
+    { field: 'Available Sizes', required: 'NO', guidance: 'Comma-separated sizes.', example: '2-3Y, 3-4Y, 4-5Y' },
+  ].forEach((g) => guideSheet.addRow(g));
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
@@ -1040,10 +1523,11 @@ export function saveExcelProductsToStorage(products: Product[], filename?: strin
     localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(products));
     const meta: ExcelMetadata = {
       isManaged: true,
+      isCustomUpload: true,
       totalProducts: products.length,
       lastImportDate: new Date().toISOString(),
       filename: filename || 'killus_fashion_products.xlsx',
-      version: '1.0',
+      version: '3.0',
     };
     localStorage.setItem(STORAGE_META_KEY, JSON.stringify(meta));
   } catch (err) {
@@ -1052,7 +1536,7 @@ export function saveExcelProductsToStorage(products: Product[], filename?: strin
 }
 
 /**
- * Loads stored Excel-imported products from LocalStorage.
+ * Loads stored Excel-imported products ONLY when user explicitly uploaded a custom Excel file.
  */
 export function loadStoredExcelProducts(): { products: Product[]; meta: ExcelMetadata } | null {
   try {
@@ -1061,14 +1545,50 @@ export function loadStoredExcelProducts(): { products: Product[]; meta: ExcelMet
     if (rawData && rawMeta) {
       const parsedData = JSON.parse(rawData);
       const parsedMeta = JSON.parse(rawMeta);
-      if (Array.isArray(parsedData) && parsedData.length > 0) {
-        return { products: parsedData, meta: parsedMeta };
+      if (parsedMeta?.isCustomUpload && Array.isArray(parsedData) && parsedData.length > 0) {
+        const sanitized = parsedData.map((item: Product) => sanitizeProduct(item));
+        return { products: sanitized, meta: parsedMeta };
       }
     }
   } catch (err) {
     console.warn('LocalStorage read failed:', err);
   }
   return null;
+}
+
+/**
+ * Loads and parses the live local Excel workbook (`/data/killus_fashion_products.xlsx`)
+ * across all 4 worksheets (Catalog, Variants, Categories, Product Images).
+ */
+export async function loadCatalogWorkbookFromPublicExcel(): Promise<{
+  products: Product[];
+  categories: ExcelCategoryInfo[];
+} | null> {
+  try {
+    const response = await fetch(`/data/killus_fashion_products.xlsx?v=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const buffer = await response.arrayBuffer();
+    const parsed = await parseAndValidateExcel(buffer, 'killus_fashion_products.xlsx');
+    if (parsed.validCount > 0 && parsed.products.length > 0) {
+      const sorted = parsed.products
+        .map((p) => sanitizeProduct(p))
+        .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999));
+      return {
+        products: sorted,
+        categories: parsed.categories || deriveExcelCategories(sorted),
+      };
+    }
+  } catch (err) {
+    console.warn('Public Excel sheet read fallback:', err);
+  }
+  return null;
+}
+
+export async function loadCatalogFromPublicExcel(): Promise<Product[] | null> {
+  const res = await loadCatalogWorkbookFromPublicExcel();
+  return res ? res.products : null;
 }
 
 /**

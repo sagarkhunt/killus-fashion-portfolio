@@ -1,6 +1,7 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { ArrowRight, CheckCircle2, ShoppingBag, Star } from 'lucide-react';
+import { handleImgError } from '../utils/imageResolver';
 
 export const BrandStory: React.FC = () => {
   const { setCurrentPage } = useShop();
@@ -14,8 +15,9 @@ export const BrandStory: React.FC = () => {
           <div className="relative group">
             <div className="relative aspect-[4/3] bg-gradient-to-b from-amber-50/40 to-white p-3 sm:p-4 rounded-3xl overflow-hidden shadow-kids-card border border-amber-200/60 flex items-center justify-center">
               <img
-                src="https://img.lotusimall.com/lotusimall/Product/3958/uc_20260728054123_618e1293.png"
+                src="/assets/products/kf-3619019-bla-cre/main.jpg"
                 alt="Killu's Fashion Kids Wear"
+                onError={(e) => handleImgError(e)}
                 className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-700 drop-shadow-md"
               />
             </div>

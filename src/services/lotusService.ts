@@ -1,10 +1,7 @@
 import { Product } from '../types';
-import { products as fallbackProducts, LOTUS_BRAND_URL, getLotusProductSizes } from '../data/products';
-import { KNOWN_PRODUCT_GALLERIES, getProductPoses } from '../data/productGalleries';
-
-const CACHE_KEY = 'killus_lotus_products_cache_v3';
-const CACHE_TIMESTAMP_KEY = 'killus_lotus_products_ts_v3';
-const CACHE_TTL_MS = 1000 * 60 * 15; // 15 minutes
+import { LOTUS_BRAND_URL } from '../data/products';
+import { getProductPoses } from '../data/productGalleries';
+import { resolveProductImage } from '../utils/imageResolver';
 
 export function parseLotusHtml(rawHtml: string): Product[] {
   const pattern = /(<div[^>]*class="[^"]*(?:card-product|product-item)[^"]*"[^>]*data-availability[^>]*>[\s\S]*?)(?=<div[^>]*class="[^"]*(?:card-product|product-item)[^"]*"[^>]*data-availability|$)/g;
@@ -23,28 +20,15 @@ export function parseLotusHtml(rawHtml: string): Product[] {
   items.forEach((item, idx) => {
     const urlMatch = item.match(/href="(\/Product\/[^"]+)"/);
     const productPath = urlMatch ? urlMatch[1] : '';
-    const productUrl = productPath ? `https://lotusimall.com${productPath}` : LOTUS_BRAND_URL;
-
     const idMatch = productPath.match(/\/Product\/(\d+)\//);
     const prodId = idMatch ? idMatch[1] : `lotus-${idx + 1}`;
+    const productUrl = `${LOTUS_BRAND_URL}#product/lotus-${prodId}`;
 
     const discMatch = item.match(/<div class="on-sale-wrap[^"]*">\s*<span>([^<]+)<\/span>/);
     const discount = discMatch ? discMatch[1].trim() : '';
 
-    const allImgs = item.match(/(https:\/\/img\.lotusimall\.com\/[^\s"'<>]+)/g) || [];
+    // All images resolve locally via /assets/products/<sku>/
     const uniqueImgs: string[] = [];
-    const seen = new Set<string>();
-    allImgs.forEach(u => {
-      // Strip out the low-resolution thumbnail transform (/tr:.../) to get 2000x2000 Ultra-HD images
-      const cleanUrl = u.replace(/\/+tr:[^/]+\//, '/').replace(/([^:])\/{2,}/g, '$1/');
-      if (!seen.has(cleanUrl)) {
-        seen.add(cleanUrl);
-        uniqueImgs.push(cleanUrl);
-      }
-    });
-
-    const image = uniqueImgs[0] || 'https://img.lotusimall.com/lotusimall/design/images/logo/Lotus-org.png';
-    const gallery = KNOWN_PRODUCT_GALLERIES[`lotus-${prodId}`] || getProductPoses({ id: `lotus-${prodId}`, image, gallery: uniqueImgs });
 
     const titleMatch = item.match(/<a[^>]+class="title link"[^>]*>([\s\S]*?)<\/a>/) || item.match(/class="title[^"]*"[^>]*>([\s\S]*?)<\/a>/);
     let title = titleMatch ? titleMatch[1].replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim() : `KILLUS FASHION Item ${prodId}`;
@@ -85,12 +69,13 @@ export function parseLotusHtml(rawHtml: string): Product[] {
       if (col && col.length < 35) color = col;
     }
 
-    const sizeInfo = getLotusProductSizes({
-      id: `lotus-${prodId}`,
-      name: title,
-      category,
-      productType: prodType,
-    });
+    const image = resolveProductImage(uniqueImgs[0], { id: `lotus-${prodId}`, name: title, category, color });
+    const gallery = getProductPoses({ id: `lotus-${prodId}`, image, gallery: uniqueImgs, name: title, category, color });
+
+    const sizeInfo = {
+      ageGroup: '',
+      sizes: [] as string[],
+    };
 
     parsed.push({
       id: `lotus-${prodId}`,
@@ -101,7 +86,7 @@ export function parseLotusHtml(rawHtml: string): Product[] {
       discount: discount || (originalPrice > price ? `${Math.round(((originalPrice - price) / originalPrice) * 100)}% OFF` : ''),
       image,
       gallery,
-      description: `Authentic ${title} by KILLUS FASHION. Styled with comfortable premium fabric, fine stitching, and vibrant colors. Available on Lotus iMall.`,
+      description: `Authentic ${title} by KILLUS FASHION. Styled with comfortable premium fabric, fine stitching, and vibrant colors. Direct from Killu's Fashion official store.`,
       fabric: 'Premium Soft Cotton Blend',
       color,
       ageGroup: sizeInfo.ageGroup,
@@ -127,44 +112,10 @@ export function parseLotusHtml(rawHtml: string): Product[] {
  * Uses proxy in dev, CORS proxy/fallback in production, and falls back to bundled static products.
  */
 export async function fetchLotusProducts(): Promise<{ products: Product[]; isLive: boolean }> {
-  // 1. Check valid local cache first to avoid unnecessary latency
-  try {
-    const cached = localStorage.getItem(CACHE_KEY);
-    const cachedTs = localStorage.getItem(CACHE_TIMESTAMP_KEY);
-    if (cached && cachedTs) {
-      const age = Date.now() - parseInt(cachedTs, 10);
-      if (age < CACHE_TTL_MS) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const hydrated = parsed.map((p: Product) => ({
-            ...p,
-            gallery: KNOWN_PRODUCT_GALLERIES[p.id] || (p.gallery && p.gallery.length > 1 ? p.gallery : getProductPoses(p)),
-          }));
-          return { products: hydrated, isLive: true };
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('Cache read error:', e);
+  const { loadCatalogFromPublicExcel } = await import('./excelService');
+  const loaded = await loadCatalogFromPublicExcel();
+  if (loaded && loaded.length > 0) {
+    return { products: loaded, isLive: true };
   }
-
-  // 2. Fetch synchronized Excel-managed product catalog
-  try {
-    const res = await fetch('/data/killus_excel_products.json', { cache: 'no-cache' });
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        return { products: data, isLive: true };
-      }
-    }
-  } catch (err) {
-    // continue to bundled fallback
-  }
-
-  // 3. Fallback to bundled real Lotus iMall products
-  const hydratedFallback = fallbackProducts.map((p) => ({
-    ...p,
-    gallery: KNOWN_PRODUCT_GALLERIES[p.id] || (p.gallery && p.gallery.length > 1 ? p.gallery : getProductPoses(p)),
-  }));
-  return { products: hydratedFallback, isLive: false };
+  return { products: [], isLive: false };
 }

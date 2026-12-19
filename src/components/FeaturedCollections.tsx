@@ -2,6 +2,7 @@ import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { collections } from '../data/collections';
 import { ArrowRight } from 'lucide-react';
+import { handleImgError } from '../utils/imageResolver';
 
 const collectionColors = [
   { badge: 'bg-[#E11D48] text-white', line: 'bg-[#E11D48]', hover: 'group-hover:text-[#E11D48]' },
@@ -60,11 +61,7 @@ export const FeaturedCollections: React.FC = () => {
                     src={col.image}
                     alt={col.name}
                     loading="lazy"
-                    onError={(e) => {
-                      // Fallback to guaranteed valid Lotus iMall product image
-                      (e.currentTarget as HTMLImageElement).src =
-                        'https://img.lotusimall.com/lotusimall/Product/3958/uc_20260727095845_5eca38d0.png';
-                    }}
+                    onError={(e) => handleImgError(e)}
                     className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-500 ease-out"
                   />
 

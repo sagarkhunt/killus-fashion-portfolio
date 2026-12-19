@@ -9,6 +9,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import { HomePage } from './pages/HomePage';
 import { ProductsPage } from './pages/ProductsPage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { VisitorAnalyticsPage } from './pages/VisitorAnalyticsPage';
@@ -22,6 +23,8 @@ const MainContent: React.FC = () => {
         return <HomePage />;
       case 'products':
         return <ProductsPage />;
+      case 'product-detail':
+        return <ProductDetailPage />;
       case 'about':
         return <AboutPage />;
       case 'contact':

@@ -92,7 +92,8 @@ export const Navbar: React.FC = () => {
             {/* DESKTOP NAVIGATION LINKS */}
             <nav className="hidden lg:flex items-center space-x-10">
               {navLinks.map((link) => {
-                const isActive = currentPage === link.page;
+                const isActive =
+                  currentPage === link.page || (link.page === 'products' && currentPage === 'product-detail');
                 return (
                   <button
                     key={link.page}
