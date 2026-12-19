@@ -1,10 +1,22 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { ProductDetailView } from '../components/ProductDetailView';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 
 export const ProductDetailPage: React.FC = () => {
-  const { selectedProduct, setSelectedProduct, setCurrentPage } = useShop();
+  const { selectedProduct, setSelectedProduct, setCurrentPage, isLoadingProducts } = useShop();
+
+  if (!selectedProduct && isLoadingProducts) {
+    return (
+      <div className="min-h-screen pt-28 pb-20 bg-killus-ivory flex items-center justify-center px-4">
+        <div className="bg-white rounded-3xl p-8 border border-gray-200 shadow-sm text-center max-w-md">
+          <RefreshCw size={28} className="animate-spin text-[#E11D48] mx-auto mb-3" />
+          <h2 className="text-lg font-display font-black text-gray-900 mb-1">Loading Product...</h2>
+          <p className="text-xs text-gray-500">Reading product details from Excel catalog</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!selectedProduct) {
     return (
